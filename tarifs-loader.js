@@ -6,7 +6,7 @@
  *  COMMITÉ par registre/sync_tarifs_site.mjs (GitHub Pages ne publie que
  *  site-web/ : le navigateur ne peut pas lire la racine).
  *
- *  Garde v7|v8|v9 : version === 'v7'|'v8'|'v9', taux numériques, formats non vide,
+ *  Garde v7|v8|v9|v10 : version === 'v7'|'v8'|'v9', taux numériques, formats non vide,
  *  format de référence présent. Toute grille invalide est refusée.
  *  En test, `TARIFS_SITE` peut être injecté pour éviter tout accès réseau.
  * ═══════════════════════════════════════════════════════════════
@@ -27,8 +27,8 @@
     if (!tarifs || typeof tarifs !== 'object') {
       return ['grille absente ou non objet'];
     }
-    if (tarifs.version !== 'v7' && tarifs.version !== 'v8' && tarifs.version !== 'v9') {
-      erreurs.push('version « ' + (tarifs.version || '(absente)') + ' » inattendue, attendu v7, v8 ou v9');
+    if (tarifs.version !== 'v7' && tarifs.version !== 'v8' && tarifs.version !== 'v9' && tarifs.version !== 'v10') {
+      erreurs.push('version « ' + (tarifs.version || '(absente)') + ' » inattendue, attendu v7, v8, v9 ou v10');
     }
     var taux = tarifs.taux_matieres_premieres || {};
     CLES_TAUX.forEach(function (cle) {

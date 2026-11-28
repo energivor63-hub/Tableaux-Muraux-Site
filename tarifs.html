@@ -247,6 +247,7 @@
             document.getElementById('reference').textContent = Prix.mentionReference(tarifs);
             var portrait = Prix.formatsPourOrientation(tarifs, 'portrait');
             var paysage = Prix.formatsPourOrientation(tarifs, 'paysage');
+            var carres = Prix.formatsPourOrientation(tarifs, 'carre');
             var triptyques = Prix.formatsTriptyque(tarifs);
             var sections = function (liste, tri) {
                 return liste.map(function (format) { return blocFormat(format, tarifs, tri); });
@@ -256,6 +257,8 @@
                     sections(portrait, false))
                 + groupe('Formats paysage', 'Cinq formats horizontaux — même prix que le portrait équivalent (surface et périmètre identiques).',
                     sections(paysage, false))
+                + groupe('Formats carrés', 'Cinq formats carrés — même formule que le portrait, à surface égale.',
+                    sections(carres, false))
                 + groupe('Triptyques — 3 panneaux',
                     'Formats ' + triptyques.map(function (f) { return f.label; }).join(', ')
                     + ' — prix total des trois panneaux.',

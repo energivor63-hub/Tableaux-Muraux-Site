@@ -58,12 +58,13 @@
 
     /** Orientation normalisée d'un format (défaut portrait). */
     function orientationDe(format) {
+        if (format && format.orientation === 'carre') return 'carre';
         return format && format.orientation === 'paysage' ? 'paysage' : 'portrait';
     }
 
     /** Formats proposés pour une orientation (portrait | paysage). */
     function formatsPourOrientation(tarifs, orientation) {
-        var cible = orientation === 'paysage' ? 'paysage' : 'portrait';
+        var cible = orientation === 'paysage' ? 'paysage' : (orientation === 'carre' ? 'carre' : 'portrait');
         return (tarifs && Array.isArray(tarifs.formats) ? tarifs.formats : [])
             .filter(function (f) { return orientationDe(f) === cible; });
     }
@@ -82,7 +83,10 @@
     function formatReferencePourOrientation(tarifs, orientation) {
         var ref = formatDe(tarifs, tarifs && tarifs.reference_format);
         if (!ref) return null;
-        var cible = orientation === 'paysage' ? 'paysage' : 'portrait';
+        var cible = orientation === 'paysage' ? 'paysage' : (orientation === 'carre' ? 'carre' : 'portrait');
+        if (cible === 'carre') {
+            return formatDe(tarifs, '100x100') || formatsPourOrientation(tarifs, 'carre')[0] || ref;
+        }
         if (orientationDe(ref) === cible) return ref;
         return formatTranspose(tarifs, ref) || formatsPourOrientation(tarifs, cible)[0] || ref;
     }
@@ -97,6 +101,7 @@
     /** Orientation éditoriale d'une fiche (défaut portrait, triptyque ⇒ paysage). */
     function orientationProduit(produit) {
         if (estTriptyqueProduit(produit)) return 'paysage';
+        if (produit && produit.orientation === 'carre') return 'carre';
         return produit && produit.orientation === 'paysage' ? 'paysage' : 'portrait';
     }
 
@@ -260,7 +265,14 @@
     function prixCarte(produit, tarifs) {
         if (!tarifs) return null;
         if (estIncertaine(produit)) return MENTION_SUR_DEMANDE;
-        return libelleReference(tarifs, estTriptyqueProduit(produit));
+        if (estTriptyqueProduit(produit)) return libelleReference(tarifs, true);
+        var formatRef = formatReferenceProduit(tarifs, produit);
+        return calculerPrix(tarifs, {
+            formatId: formatRef && formatRef.id,
+            support: 'bache',
+            finition: 'tendu',
+            triptyque: false
+        }).montant + ' MAD';
     }
 
     /** Message WhatsApp pré-rempli — NON encodé (le caller encode UNE fois). */
