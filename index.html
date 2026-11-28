@@ -280,11 +280,6 @@
 
         /* Gallery */
         .gallery-section { background: white; }
-        .gallery-filters { display: flex; justify-content: center; gap: 1rem; margin-bottom: 3rem; flex-wrap: wrap; }
-        .filter-group { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; margin-bottom: 1rem; }
-        .filter-group-label { font-weight: 600; color: var(--gray); padding: 0.7rem 0; min-width: 100px; text-align: center; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; }
-        .filter-btn { background: white; border: 2px solid #e5e5e5; padding: 0.6rem 1.2rem; border-radius: 50px; cursor: pointer; font-weight: 500; transition: all 0.3s; font-size: 0.9rem; }
-        .filter-btn.active, .filter-btn:hover { border-color: var(--primary); color: var(--primary); background: rgba(198, 93, 59, 0.05); }
         .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2rem; }
         .gallery-item { background: var(--light); border-radius: 20px; overflow: hidden; box-shadow: 0 5px 20px rgba(0,0,0,0.05); transition: all 0.3s; cursor: pointer; }
         .gallery-item:hover { transform: translateY(-10px); box-shadow: 0 15px 40px rgba(0,0,0,0.15); }
@@ -709,19 +704,6 @@
                     <small>Capture 9:16</small>
                 </a>
             </div>
-            <div class="gallery-filters">
-                <!-- Filtres construits À L'EXÉCUTION depuis catalogue-meta.js
-                     (aucune catégorie/style/environnement codé en dur). -->
-                <div class="filter-group" data-filter-group="category">
-                    <span class="filter-group-label" data-contenu="gallery.filterCategoryLabel">Catégorie</span>
-                </div>
-                <div class="filter-group" data-filter-group="style">
-                    <span class="filter-group-label" data-contenu="gallery.filterStyleLabel">Style</span>
-                </div>
-                <div class="filter-group" data-filter-group="env">
-                    <span class="filter-group-label" data-contenu="gallery.filterEnvLabel">Environnement</span>
-                </div>
-            </div>
             <div class="gallery-grid" id="gallery-grid"></div>
         </div>
     </section>
@@ -840,7 +822,7 @@
     <!-- Grille tarifaire publiée : artefact généré depuis tarifs.json racine. -->
     <script src="tarifs-loader.js"></script>
     <!-- Prix : source unique = champ `prix` de contenu.js (plancher réel) ;
-         l'offre publique (335/1005) est calculée depuis la grille v8. -->
+         l'offre publique (335/670) est calculée depuis la grille v8. -->
     <script src="prix.js"></script>
     <script src="injection-contenu.js?v=a6dc2766"></script>
 
@@ -1175,29 +1157,8 @@
         };
     }
 
-    /** Filtres catégorie/style/environnement construits depuis catalogue-meta. */
-    function rendreFiltres(analyse) {
-        const groupes = {
-            category: analyse.groupes.type,
-            style: analyse.groupes.style,
-            env: analyse.groupes.env
-        };
-        document.querySelectorAll('[data-filter-group]').forEach((groupe) => {
-            const type = groupe.dataset.filterGroup;
-            groupe.querySelectorAll('.filter-btn').forEach((btn) => btn.remove());
-            const items = [{ id: 'all', label: 'Tous' }].concat(
-                (groupes[type] || []).map((entree) => ({ id: entree.id, label: entree.label }))
-            );
-            items.forEach((item, position) => {
-                const btn = document.createElement('button');
-                btn.className = 'filter-btn' + (position === 0 ? ' active' : '');
-                btn.dataset.filterType = type;
-                btn.dataset.filter = item.id;
-                btn.textContent = item.label;
-                groupe.appendChild(btn);
-            });
-        });
-    }
+    /** Filtres catégorie/style/environnement supprimés (LOT-UX-02) : la
+     *  galerie affiche toutes les œuvres, sans puces de filtrage. */
 
     function rendreGalerie() {
         const tarifs = (typeof Tarifs !== 'undefined' && typeof Tarifs.actuels === 'function')
@@ -1209,7 +1170,6 @@
 
         const analyse = CatalogueMeta.analyserCatalogue(CONTENU_SITE);
         const ficheParIndex = new Map(analyse.produits.map((f) => [f.index, f]));
-        rendreFiltres(analyse);
         const combinaisonReference = tarifs ? Prix.optionsReference(tarifs) : null;
 
         // 🔒 Filtre de sécurité : exclut tout produit sans image OU utilisant le placeholder produit-0
@@ -1234,10 +1194,13 @@
             if (surDemande) {
                 prixTexte = Prix.MENTION_SUR_DEMANDE;
             } else if (tarifs && combinaisonReference) {
-                // Défaut : format de référence, bâche, tendu ; triptyque coché
-                // d'office pour une œuvre à 3 panneaux (prix ×3).
+                // Défaut : format de référence de l'orientation (portrait 80×120,
+                // paysage 120×80), bâche, tendu ; triptyque coché d'office pour
+                // une œuvre à 3 panneaux (prix ×2).
+                const formatsCarte = Prix.formatsPourProduit(tarifs, p);
+                const formatDefaut = Prix.formatReferenceProduit(tarifs, p);
                 const calcul = Prix.calculerPrix(tarifs, {
-                    formatId: combinaisonReference.formatId,
+                    formatId: formatDefaut.id,
                     support: combinaisonReference.support,
                     finition: combinaisonReference.finition,
                     triptyque: triptyqueDisponible
@@ -1245,7 +1208,7 @@
                 prixTexte = 'Prix ' + calcul.montant + ' MAD';
                 optionsHtml = `
                 <div class="gallery-options">
-                    <label><span>Format</span>${optionsSelectHtml(tarifs.formats, combinaisonReference.formatId, 'opt-format')}</label>
+                    <label><span>Format</span>${optionsSelectHtml(formatsCarte, formatDefaut.id, 'opt-format')}</label>
                     <label><span>Support</span>${optionsSelectHtml(tarifs.supports, combinaisonReference.support, 'opt-support')}</label>
                     <label><span>Finition</span>${optionsSelectHtml(tarifs.finitions, combinaisonReference.finition, 'opt-finition')}</label>
                     ${triptyqueDisponible ? '<label class="opt-triptyque"><input type="checkbox" class="opt-triptyque-case" checked> Triptyque (3 panneaux)</label>' : ''}
@@ -1522,63 +1485,9 @@
         document.getElementById('nav-links').classList.toggle('active');
     });
 
-    // ═══ GALLERY FILTER (valeurs construites à l'exécution) ═══
-    const activeFilters = { category: 'all', style: 'all', env: 'all' };
-
-    function matchFilter(valeurProduit, valeurFiltre) {
-        if (valeurFiltre === 'all') return true;
-        return valeurProduit === valeurFiltre;
-    }
-
-    function applyFilters() {
-        document.querySelectorAll('.gallery-item').forEach(item => {
-            const show = matchFilter(item.dataset.category, activeFilters.category)
-                      && matchFilter(item.dataset.style, activeFilters.style)
-                      && matchFilter(item.dataset.env, activeFilters.env);
-            item.style.display = show ? 'block' : 'none';
-        });
-        updateVitrineLink();
-    }
-
-    // Le bouton « Mode vitrine » reprend les filtres actifs dans l'URL.
-    function updateVitrineLink() {
-        const link = document.getElementById('vitrine-link');
-        if (!link) return;
-        const params = new URLSearchParams();
-        params.set('mode', 'vitrine');
-        params.set('loop', '1');
-        if (activeFilters.category !== 'all') params.set('collection', activeFilters.category);
-        if (activeFilters.style !== 'all') params.set('style', activeFilters.style);
-        if (activeFilters.env !== 'all') params.set('env', activeFilters.env);
-        link.href = 'showcase.html?' + params.toString();
-    }
-
-    updateVitrineLink();
-
-    // Délégation : les boutons sont créés après le rendu (catalogue-meta).
-    document.querySelectorAll('.filter-group').forEach((groupe) => {
-        groupe.addEventListener('click', function (e) {
-            const btn = e.target.closest('.filter-btn');
-            if (!btn) return;
-            const type = btn.dataset.filterType;
-            const value = btn.dataset.filter;
-
-            // Mise à jour visuelle (seuls les boutons du même type sont désactivés)
-            document.querySelectorAll(`.filter-btn[data-filter-type="${type}"]`).forEach(b => b.classList.remove('active'));
-
-            // Toggle : si on reclique sur le même bouton (sauf "Tous"), on revient à "Tous"
-            if (activeFilters[type] === value && value !== 'all') {
-                activeFilters[type] = 'all';
-                const tousBtn = document.querySelector(`.filter-btn[data-filter-type="${type}"][data-filter="all"]`);
-                if (tousBtn) tousBtn.classList.add('active');
-            } else {
-                btn.classList.add('active');
-                activeFilters[type] = value;
-            }
-
-            applyFilters();
-        });
-    });
+    // ═══ GALLERY FILTER — SUPPRIMÉ (LOT-UX-02) ═══
+    // Le bloc Catégorie / Style / Environnement et tout son câblage runtime
+    // ont été retirés : la galerie affiche l'intégralité des œuvres.
 
     // ═══ SMOOTH SCROLL ═══
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {

@@ -1,6 +1,6 @@
 {
-  "version": "v8",
-  "edition": "2026-11-25",
+  "version": "v9",
+  "edition": "2026-11-27",
   "validite_jours": 30,
   "devise": "MAD",
   "reference_format": "80x120",
@@ -40,32 +40,77 @@
       "id": "40x50",
       "label": "40 × 50 cm",
       "l_m": 0.4,
-      "h_m": 0.5
+      "h_m": 0.5,
+      "orientation": "portrait"
     },
     {
       "id": "50x70",
       "label": "50 × 70 cm",
       "l_m": 0.5,
-      "h_m": 0.7
+      "h_m": 0.7,
+      "orientation": "portrait"
     },
     {
       "id": "60x80",
       "label": "60 × 80 cm",
       "l_m": 0.6,
-      "h_m": 0.8
+      "h_m": 0.8,
+      "orientation": "portrait"
     },
     {
       "id": "80x120",
       "label": "80 × 120 cm",
       "l_m": 0.8,
-      "h_m": 1.2
+      "h_m": 1.2,
+      "orientation": "portrait"
     },
     {
       "id": "100x150",
       "label": "100 × 150 cm",
       "l_m": 1,
-      "h_m": 1.5
+      "h_m": 1.5,
+      "orientation": "portrait"
+    },
+    {
+      "id": "50x40",
+      "label": "50 × 40 cm",
+      "l_m": 0.5,
+      "h_m": 0.4,
+      "orientation": "paysage"
+    },
+    {
+      "id": "70x50",
+      "label": "70 × 50 cm",
+      "l_m": 0.7,
+      "h_m": 0.5,
+      "orientation": "paysage"
+    },
+    {
+      "id": "80x60",
+      "label": "80 × 60 cm",
+      "l_m": 0.8,
+      "h_m": 0.6,
+      "orientation": "paysage"
+    },
+    {
+      "id": "120x80",
+      "label": "120 × 80 cm",
+      "l_m": 1.2,
+      "h_m": 0.8,
+      "orientation": "paysage"
+    },
+    {
+      "id": "150x100",
+      "label": "150 × 100 cm",
+      "l_m": 1.5,
+      "h_m": 1,
+      "orientation": "paysage"
     }
+  ],
+  "formats_triptyque": [
+    "80x60",
+    "120x80",
+    "150x100"
   ],
   "supports": [
     {
@@ -87,14 +132,14 @@
     },
     {
       "id": "flottant",
-      "label": "Cadre américain pin",
+      "label": "Cadre Américain Flottant",
       "taux_cadre": "cadre_pin_ml"
     }
   ],
   "regles": {
     "single": "arrondi5(surface_m2 × taux_matieres_premieres.<bache|canvas>_m2)",
     "cadre_flottant": "arrondi5(surface_m2 × taux_matieres_premieres.<bache|canvas>_m2 + périmetre_m × taux_matieres_premieres.cadre_<pin|hetre|chene>_ml)",
-    "triptyque": "3 × prix du panneau (panneau déjà arrondi, assemblage et repères d'alignement inclus)",
+    "triptyque": "2 × prix du panneau (panneau déjà arrondi, assemblage et repères d'alignement inclus)",
     "panoramique": "sur demande — devis 24 h",
     "personnalise": "interne : surface × taux matière + périmètre × taux cadre, arrondi multiple de 5"
   },

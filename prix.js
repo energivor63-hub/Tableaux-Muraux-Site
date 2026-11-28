@@ -6,8 +6,10 @@
  *     le PLANCHER RÉEL de la combinaison (70/140/210/420 à 40×50). Aucun
  *     montant n'est codé en dur.
  *  2) Offre publique (`prixCarte`) : référence calculée depuis la grille v8
- *     (80×120 bâche tendue châssis pin = 335 MAD ; triptyque 3 panneaux =
- *     1005 MAD). `metaIncertaine` ⇒ « Sur demande ».
+ *     (80×120 bâche tendue châssis pin = 335 MAD ; triptyque 2 panneaux =
+ *     670 MAD). Les formats paysage (transposés) portent le même prix que
+ *     leur équivalent portrait (surface et périmètre identiques).
+ *     `metaIncertaine` ⇒ « Sur demande ».
  *
  *  Miroir Node : registre/formules_tarifs.mjs — test de PARITÉ obligatoire.
  *  Script classique (UMD) : global `Prix` + module.exports hors navigateur.
@@ -19,7 +21,7 @@
     var PRIX_SUR_DEMANDE = 'Prix sur demande';
     var MENTION_SUR_DEMANDE = 'Sur demande';
     var ARRONDI = 5;
-    var MULTIPLICATEUR_TRIPTYQUE = 3;
+    var MULTIPLICATEUR_TRIPTYQUE = 2;
 
     /** Prix brut nettoyé (chaîne vide si absent ou non textuel). */
     function prixBrut(produit) {
@@ -54,6 +56,67 @@
         }) || null;
     }
 
+    /** Orientation normalisée d'un format (défaut portrait). */
+    function orientationDe(format) {
+        return format && format.orientation === 'paysage' ? 'paysage' : 'portrait';
+    }
+
+    /** Formats proposés pour une orientation (portrait | paysage). */
+    function formatsPourOrientation(tarifs, orientation) {
+        var cible = orientation === 'paysage' ? 'paysage' : 'portrait';
+        return (tarifs && Array.isArray(tarifs.formats) ? tarifs.formats : [])
+            .filter(function (f) { return orientationDe(f) === cible; });
+    }
+
+    /** Format transposé (mêmes surface et périmètre) — ex. 80×120 ↔ 120×80. */
+    function formatTranspose(tarifs, format) {
+        if (!tarifs || !Array.isArray(tarifs.formats) || !format) return null;
+        var l = Number(format.l_m);
+        var h = Number(format.h_m);
+        return tarifs.formats.find(function (f) {
+            return Math.abs(Number(f.l_m) - h) < 1e-9 && Math.abs(Number(f.h_m) - l) < 1e-9;
+        }) || null;
+    }
+
+    /** Format de référence d'une orientation (portrait : 80×120, paysage : 120×80). */
+    function formatReferencePourOrientation(tarifs, orientation) {
+        var ref = formatDe(tarifs, tarifs && tarifs.reference_format);
+        if (!ref) return null;
+        var cible = orientation === 'paysage' ? 'paysage' : 'portrait';
+        if (orientationDe(ref) === cible) return ref;
+        return formatTranspose(tarifs, ref) || formatsPourOrientation(tarifs, cible)[0] || ref;
+    }
+
+    /** Formats triptyque autorisés (liste éditoriale tarifs.formats_triptyque). */
+    function formatsTriptyque(tarifs) {
+        var ids = (tarifs && Array.isArray(tarifs.formats_triptyque)) ? tarifs.formats_triptyque : [];
+        var formats = ids.map(function (id) { return formatDe(tarifs, id); }).filter(Boolean);
+        return formats.length ? formats : formatsPourOrientation(tarifs, 'paysage');
+    }
+
+    /** Orientation éditoriale d'une fiche (défaut portrait, triptyque ⇒ paysage). */
+    function orientationProduit(produit) {
+        if (estTriptyqueProduit(produit)) return 'paysage';
+        return produit && produit.orientation === 'paysage' ? 'paysage' : 'portrait';
+    }
+
+    /** Formats proposés sur la carte d'une fiche (orientation ou triptyque). */
+    function formatsPourProduit(tarifs, produit) {
+        if (estTriptyqueProduit(produit)) return formatsTriptyque(tarifs);
+        return formatsPourOrientation(tarifs, orientationProduit(produit));
+    }
+
+    /** Format sélectionné par défaut sur la carte d'une fiche. */
+    function formatReferenceProduit(tarifs, produit) {
+        if (estTriptyqueProduit(produit)) {
+            var tris = formatsTriptyque(tarifs);
+            var ref = formatTranspose(tarifs, formatDe(tarifs, tarifs && tarifs.reference_format));
+            return tris.find(function (f) { return ref && String(f.id) === String(ref.id); })
+                || tris[0] || formatDe(tarifs, tarifs && tarifs.reference_format);
+        }
+        return formatReferencePourOrientation(tarifs, orientationProduit(produit));
+    }
+
     function supportDe(tarifs, id) {
         if (!tarifs || !Array.isArray(tarifs.supports)) return null;
         var cible = String(id || 'bache').toLowerCase();
@@ -86,7 +149,7 @@
     }
 
     /**
-     * Prix d'une combinaison réelle (arrondi5 en fin de formule, triptyque ×3).
+     * Prix d'une combinaison réelle (arrondi5 en fin de formule, triptyque ×2).
      * @param {object} tarifs grille tarifs.json
      * @param {{formatId?:string,support?:string,finition?:string,triptyque?:boolean}} options
      */
@@ -119,7 +182,7 @@
         };
     }
 
-    /** Prix de référence : 80×120 bâche tendue châssis pin (335 / 1005 MAD). */
+    /** Prix de référence : 80×120 bâche tendue châssis pin (335 / 670 MAD). */
     function prixReference(tarifs, triptyque) {
         return calculerPrix(tarifs, {
             formatId: tarifs && tarifs.reference_format,
@@ -142,9 +205,9 @@
             + ', bâche tendue sur châssis pin · autres formats et finitions disponibles';
     }
 
-    /** Libellé exact de l'option triptyque. */
-    function libelleTriptyque(tarifs) {
-        var format = formatDe(tarifs, tarifs && tarifs.reference_format);
+    /** Libellé exact de l'option triptyque (formatId omis ⇒ format de référence). */
+    function libelleTriptyque(tarifs, formatId) {
+        var format = formatDe(tarifs, formatId || (tarifs && tarifs.reference_format));
         if (!format) throw new Error('Format de référence introuvable.');
         return 'Triptyque — 3 panneaux de ' + format.label + ' chacun';
     }
@@ -193,7 +256,7 @@
         return v === true || (typeof v === 'string' && /^(true|oui|1)$/i.test(v.trim()));
     }
 
-    /** Prix de carte public : « 335 MAD » / « 1005 MAD » / « Sur demande ». */
+    /** Prix de carte public : « 335 MAD » / « 670 MAD » / « Sur demande ». */
     function prixCarte(produit, tarifs) {
         if (!tarifs) return null;
         if (estIncertaine(produit)) return MENTION_SUR_DEMANDE;
@@ -212,7 +275,7 @@
         });
         var nom = produit && produit.nom ? produit.nom : 'cette œuvre';
         var designation = triptyque
-            ? libelleTriptyque(tarifs)
+            ? libelleTriptyque(tarifs, calcul.format.id)
             : calcul.format.label;
         return 'Je suis intéressé(e) par « ' + nom + ' » — '
             + designation + ', ' + calcul.support.label + ', '
@@ -230,7 +293,7 @@
             triptyque: triptyque
         });
         var designation = triptyque
-            ? libelleTriptyque(tarifs)
+            ? libelleTriptyque(tarifs, calcul.format.id)
             : calcul.format.label;
         return 'Je souhaite commander : ' + designation + ', '
             + calcul.support.label + ', ' + calcul.finition.label
@@ -245,6 +308,14 @@
         prixAffiche: prixAffiche,
         arrondi5: arrondi5,
         formatDe: formatDe,
+        orientationDe: orientationDe,
+        formatsPourOrientation: formatsPourOrientation,
+        formatTranspose: formatTranspose,
+        formatReferencePourOrientation: formatReferencePourOrientation,
+        formatsTriptyque: formatsTriptyque,
+        orientationProduit: orientationProduit,
+        formatsPourProduit: formatsPourProduit,
+        formatReferenceProduit: formatReferenceProduit,
         supportDe: supportDe,
         finitionDe: finitionDe,
         calculerPrix: calculerPrix,
