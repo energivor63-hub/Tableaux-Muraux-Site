@@ -267,7 +267,7 @@ const CONTENU_SITE = {
       environnement: "salon",
       image: "images/produit-1.jpg",
       imageFallback: "🎨",
-      prix: "À partir de 335 MAD",
+      prix: "À partir de140 MAD",
       badge: "Nouveau",
       materiauRecommande: "bâche premium",
       montageRecommande: "Cadre Américain",
