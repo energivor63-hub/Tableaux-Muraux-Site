@@ -43,11 +43,13 @@
 // ═══════════════════════════════════════════════════════════════════════
 
 import crypto from 'crypto';
+// LOT-LIEN-01 : formule de lien unique (slug de l'œuvre → URL ancrée + UTM).
+import LienOeuvre from '../lien-oeuvre.js';
 
 const WHATSAPP_NUMERO = String(process.env.WHATSAPP_NUMBER || '212648620364');
 const WHATSAPP_AFFICHE = '+212 ' + WHATSAPP_NUMERO.replace(/^212/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
 const WHATSAPP_LIEN = 'https://wa.me/' + WHATSAPP_NUMERO;
-const SITE_PUBLIC = 'https://energivor63-hub.github.io/Tableaux-Muraux-Site/#gallery';
+const SITE_PUBLIC = LienOeuvre.BASE_URL + '/index.html';
 // Site public de référence (SESSION 2026-09-18 — URL visible dans la légende IG) :
 // lu depuis .env (WEBSITE_URL), fallback dur GitHub Pages. Sans protocole pour
 // être copiable directement dans une légende Instagram (aucun lien cliquable).
@@ -413,9 +415,11 @@ export function genererVariantes(fiche) {
   // description est budgétée, les lignes CTA sont intouchables et en fin.
   const fbTitre = `« ${nom} » — ${sansPointFinal(String(fiche?.ambiance || 'une ambiance unique').toLowerCase())}.`;
   const fbMatiere = `${matiere} · ${fiche?.montageRecommande || 'montage au choix'} · ${prix}. Pièce unique, fabriquée à la main dans notre atelier de Marrakech.`;
+  // LOT-LIEN-01 : lien de l'œuvre si son slug est fourni (serveur), sinon repli.
+  const lienFb = fiche && fiche.slug ? LienOeuvre.construireLien(fiche.slug) : SITE_PUBLIC;
   const fbCtas = [
     `📞 Contactez-nous : ${WHATSAPP_AFFICHE} (${WHATSAPP_LIEN})`,
-    `🌐 Collection complète : ${SITE_PUBLIC}`
+    `🌐 Collection complète : ${lienFb}`
   ];
   const budgetFb = MAX_TEXTE_FACEBOOK - fbTitre.length - fbMatiere.length - fbCtas.join('\n').length - 8; // 4× \n\n
   const fbDesc = premierePhrase(String(fiche?.description || '').replace(/\s+/g, ' ').trim(), Math.max(40, budgetFb));

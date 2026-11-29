@@ -92,7 +92,7 @@ import { verifierCoherenceUrlVideo } from '../registre/coherence_url.mjs';
 import { verifierVideoCarte } from '../registre/video_map_guard.mjs';
 // 🖼️ MICRO-11v2-ter — médias stables : résolution DYNAMIQUE à l'envoi +
 // resynchronisation (hooks ajout/remplacement/édition). Jamais de carte périmée.
-import { resynchroniserStables, resumeResync, verifierMediasStables } from './medias-stables.js';
+import { resynchroniserStables, resumeResync, verifierMediasStables, lireCatalogue } from './medias-stables.js';
 // 🗂️ MICRO-11v2-quater — journal social : ISO UTC unique, dédoublonnage,
 // archivage mensuel (le journal actif reste court ; l'historique est reconstitué).
 import {
@@ -837,6 +837,15 @@ function trouverFiche(critere) {
     if (imgBase === base) return true;
     return String(f.nom || '').toLowerCase() === c;
   }) || null;
+  // LOT-LIEN-01 : le slug canonique (catalogue-meta/medias-stables, D3/D4)
+  // accompagne la fiche pour que les variantes serveur dérivent le lien ancré.
+  if (fiche) {
+    try {
+      const rang = catalog.indexOf(fiche) + 1;
+      const stable = lireCatalogue().find((o) => o.rang === rang);
+      if (stable && stable.slug) return { fiche: { ...fiche, slug: stable.slug }, catalog };
+    } catch (e) { /* repli sans slug : lien de collection */ }
+  }
   return { fiche, catalog };
 }
 
@@ -2943,12 +2952,12 @@ const SYNC_CONTENU_JS = path.join(SITE_DIR, 'contenu.js');
 const SYNC_BACKUP_DIR = path.join(ROOT_DIR, 'sauvegardes', 'sync-prix');
 const SYNC_JOURNAL_JSON = path.join(ROOT_DIR, 'journaux', 'sync-prix-journal.json');
 
-/** Lecture des 5 taux — garde de version v7 OU v8 (édition 23/11 courante). */
+/** Lecture des 5 taux — garde de version v7, v8 OU v9 (édition 27/11 courante). */
 function lireTauxV7() {
   const chemin = path.join(ROOT_DIR, 'tarifs.json');
   const t = JSON.parse(fs.readFileSync(chemin, 'utf-8'));
-  if (t.version !== 'v7' && t.version !== 'v8') {
-    throw new Error('tarifs.json : version inattendue « ' + (t.version || '(absente)') + ' », attendu v7 ou v8');
+  if (t.version !== 'v7' && t.version !== 'v8' && t.version !== 'v9' && t.version !== 'v10') {
+    throw new Error('tarifs.json : version inattendue « ' + (t.version || '(absente)') + ' », attendu v7, v8, v9 ou v10');
   }
   const tmp = t.taux_matieres_premieres || {};
   return {
