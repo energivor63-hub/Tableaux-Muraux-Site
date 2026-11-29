@@ -670,6 +670,22 @@ app.post('/api/control-tower/update-product', async (req, res) => {
 
     // 0. Fusion des champs éditables : valeur fournie > valeur actuelle. Image INTACTE.
     const str = (v) => (typeof v === 'string' ? v : (v == null ? '' : String(v)));
+    // Whitelist orientation (portrait/paysage/carre) + panneaux (1|3).
+    const ORIENTATIONS = ['portrait', 'paysage', 'carre'];
+    const orientationFournie = str(uiChamps.orientation).trim().toLowerCase();
+    if (orientationFournie && ORIENTATIONS.indexOf(orientationFournie) === -1) {
+      return res.status(400).type('application/json').json({
+        success: false,
+        error: `orientation « ${uiChamps.orientation} » refusée (attendu : ${ORIENTATIONS.join(' | ')}) — aucune écriture.`
+      });
+    }
+    const panneauxFournis = (uiChamps.panneaux == null || uiChamps.panneaux === '') ? null : Number(uiChamps.panneaux);
+    if (panneauxFournis !== null && panneauxFournis !== 1 && panneauxFournis !== 3) {
+      return res.status(400).type('application/json').json({
+        success: false,
+        error: `panneaux « ${uiChamps.panneaux} » refusé (attendu : 1 ou 3) — aucune écriture.`
+      });
+    }
     const couleursFournies = Array.isArray(uiChamps.couleurs)
       ? uiChamps.couleurs.map((c) => String(c).trim()).filter(Boolean)
       : (typeof uiChamps.couleurs === 'string'
@@ -686,6 +702,10 @@ app.post('/api/control-tower/update-product', async (req, res) => {
       badge: str(uiChamps.badge).trim() || oldProduct.badge || null,
       materiauRecommande: str(uiChamps.materiauRecommande).trim() || oldProduct.materiauRecommande,
       montageRecommande: str(uiChamps.montageRecommande).trim() || oldProduct.montageRecommande,
+      orientation: orientationFournie || oldProduct.orientation || 'portrait',
+      panneaux: panneauxFournis !== null
+        ? panneauxFournis
+        : (Number(oldProduct.panneaux) === 3 ? 3 : 1),
       couleurs: (couleursFournies && couleursFournies.length ? couleursFournies : (oldProduct.couleurs || [])),
       ambiance: str(uiChamps.ambiance).trim() || oldProduct.ambiance
     };

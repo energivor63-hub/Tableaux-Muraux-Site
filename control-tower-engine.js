@@ -1932,7 +1932,7 @@ export function rewriteProductAtRank(productRank, champs, newImageRel) {
   const CLES_GABARIT = new Set([
     'nom', 'description', 'categorie', 'type', 'style', 'environnement', 'image',
     'imageFallback', 'prix', 'badge', 'materiauRecommande',
-    'montageRecommande', 'panneaux', 'triptyque', 'metaIncertaine',
+    'montageRecommande', 'orientation', 'panneaux', 'triptyque', 'metaIncertaine',
     'couleurs', 'ambiance'
   ]);
   const blocExistant = bodyStart.slice(target.start, target.end);
@@ -1982,6 +1982,7 @@ export function rewriteProductAtRank(productRank, champs, newImageRel) {
     `badge: ${badge}`,
     `materiauRecommande: "${clean(champs.materiauRecommande)}"`,
     `montageRecommande: "${clean(champs.montageRecommande)}"`,
+    `orientation: "${clean(champs.orientation || oldProduct.orientation || 'portrait')}"`,
     `panneaux: ${panneaux}`,
     `triptyque: ${triptyque}`,
     `metaIncertaine: ${metaIncertaine}`,
