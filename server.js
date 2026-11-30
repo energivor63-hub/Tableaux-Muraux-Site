@@ -1440,7 +1440,9 @@ async function executerPublication(body, ciblesForcees) {
       // sans mise à jour de carte est refusé (journal + zéro mutation).
       const gardeCarte = verifierVideoCarte({
         videoFichier: body.videoFichier,
-        videoSha256: body.videoSha256
+        videoSha256: body.videoSha256,
+        // Carte relue du disque à chaque requête (jamais de snapshot périmé).
+        map: lireVideoMap(VIDEO_MAP_PATH)
       });
       if (!gardeCarte.ok) {
         journaliserIntegration({
@@ -2378,7 +2380,8 @@ app.post('/api/social/schedule', async (req, res) => {
       const gardeCarte = verifierVideoCarte({
         videoFichier,
         videoSha256,
-        slug: videoFichier ? slugVideoDepuisFichier(videoFichier) : null
+        slug: videoFichier ? slugVideoDepuisFichier(videoFichier) : null,
+        map: lireVideoMap(VIDEO_MAP_PATH)
       });
       if (!gardeCarte.ok) {
         journaliserIntegration({
