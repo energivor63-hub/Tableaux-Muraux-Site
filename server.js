@@ -58,6 +58,7 @@ import {
 // 🎬 MICRO-13.2 — raison Buffer visible, hôtes approuvés, état préservé.
 import {
   classerHebergeurVideo,
+  typeVideoAccepte,
   estUrlVideoApprouvee,
   tronquerRaison,
   doitProposerRehebergement,
@@ -945,11 +946,9 @@ async function _verifierVideoPubliqueBrut(videoUrl, tailleAttendueOctets) {
     return { ok: false, url, erreur: 'URL vidéo publique manquante — collez l’URL publique de la vidéo (hôtes approuvés : kappa.lol, x0.at, https://archive.org/download/…/*.mp4) ; localhost non publiable.' };
   }
   const hebergeur = classerHebergeurVideo(url);
-  // Hôtes approuvés MICRO-13.2 : kappa.lol, x0.at, archive.org/download/*.mp4.
-  // archive.org peut annoncer application/octet-stream sur HEAD : accepté pour
-  // un MP4 archive.org (les autres hôtes gardent l'exigence video/*).
-  const typeVideoAccepte = (type) => /^video\//i.test(String(type || ''))
-    || (hebergeur === 'archive.org' && /^application\/octet-stream/i.test(String(type || '')));
+  // Hôtes approuvés : video/* partout ; application/octet-stream accepté pour
+  // archive.org ET GitHub Releases (miroir v1.x), refusé ailleurs.
+  const typeVideoOk = (type) => typeVideoAccepte(type, url);
   const testLocalAutorise = process.env.ALLOW_LOCAL_VIDEO_URL_TEST === '1'; // TEST-ONLY
   if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(url) && !testLocalAutorise) {
     return { ok: false, url, erreur: 'URL vidéo locale interdite (localhost) — Buffer ne peut pas la télécharger. Fournissez une URL publique https de la vidéo.' };
@@ -969,10 +968,10 @@ async function _verifierVideoPubliqueBrut(videoUrl, tailleAttendueOctets) {
     if (MEDIA_CHECK_VERBOSE) console.log(`[media-check] HEAD ${url} → HTTP ${h.status} | content-length: ${h.headers.get('content-length') ?? '?'} | content-type: ${h.headers.get('content-type') || '?'}`);
     if (h.ok) {
       const typeHead = String(h.headers.get('content-type') || '').trim();
-      if (typeHead && !typeVideoAccepte(typeHead)) {
+      if (typeHead && !typeVideoOk(typeHead)) {
         return { ok: false, url, contentLength, contentType: typeHead || null, hebergeur, erreur: `Vidéo refusée : l’hébergeur annonce content-type « ${typeHead} » (vidéo attendue) — hébergeur incompatible Buffer, choisissez Internet Archive / B2 / R2 : ${url}` };
       }
-      if (typeVideoAccepte(typeHead)) contentType = typeHead;
+      if (typeVideoOk(typeHead)) contentType = typeHead;
       const clBrut = h.headers.get('content-length');
       const annonce = clBrut === null ? NaN : Number(clBrut);
       if (Number.isFinite(annonce)) {
@@ -994,7 +993,7 @@ async function _verifierVideoPubliqueBrut(videoUrl, tailleAttendueOctets) {
     const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' } });
     const type = String((r.headers && r.headers.get('content-type')) || '').trim();
     if (MEDIA_CHECK_VERBOSE) console.log(`[media-check] ${url} → HTTP ${r.status} | content-type: ${type || '?'} | hôte: ${hebergeur || 'non répertorié'}`);
-    if ((r.status === 200 || r.status === 206) && typeVideoAccepte(type)) {
+    if ((r.status === 200 || r.status === 206) && typeVideoOk(type)) {
       if (contentLength === null) {
         const plage = String((r.headers && r.headers.get('content-range')) || '');
         const total = plage.match(/\/(\d+)\s*$/);
@@ -1047,7 +1046,7 @@ async function verifierVideoPubliqueCache(videoUrl, tailleAttendueOctets) {
  * Toujours non bloquant : renvoie { disponible, meta, reseaux, avertissements }.
  * ffprobe si présent, sinon parseur MP4 interne (registre/video-probe.mjs).
  */
-function precontroleVideoLocal(fichier, { reseaux = ['facebook', 'instagram', 'pinterest'], videoType = 'post' } = {}) {
+function precontroleVideoLocal(fichier, { reseaux = ['facebook', 'instagram', 'pinterest'], videoType = 'post', metadataType = null } = {}) {
   const nom = String(fichier || '').trim();
   const chemin = nom ? cheminVideoLocale(nom) : null;
   if (!chemin) {
@@ -1064,6 +1063,7 @@ function precontroleVideoLocal(fichier, { reseaux = ['facebook', 'instagram', 'p
   const evaluation = evaluerTousReseaux(meta, {
     reseaux: Array.isArray(reseaux) && reseaux.length ? reseaux : ['facebook', 'instagram', 'pinterest'],
     videoType,
+    metadataType,
     limites: lireLimitesVideo()
   });
   return {
@@ -1463,7 +1463,8 @@ async function executerPublication(body, ciblesForcees) {
       // MICRO-13.2 — pré-contrôles durée/ratio/taille (avertissements seuls).
       const preControle = precontroleVideoLocal(String(body.videoFichier || '').trim(), {
         reseaux: platforms,
-        videoType: body.videoType === 'reel' ? 'reel' : 'post'
+        videoType: body.videoType === 'reel' ? 'reel' : 'post',
+        metadataType: body.metadataType === 'reel' ? 'reel' : null
       });
       if (preControle.avertissements && preControle.avertissements.length) {
         journaliserIntegration({
@@ -2421,7 +2422,7 @@ app.post('/api/social/schedule', async (req, res) => {
     // Avertissement explicite journalisé + renvoyé au dashboard ; JAMAIS de
     // blocage silencieux (Buffer reste l'autorité finale).
     const preControle = mediaType === 'video' && videoFichier
-      ? precontroleVideoLocal(videoFichier, { reseaux: [platform], videoType })
+      ? precontroleVideoLocal(videoFichier, { reseaux: [platform], videoType, metadataType: req.body.metadataType === 'reel' ? 'reel' : null })
       : { disponible: false, fichier: videoFichier || null, avertissements: [], conforme: true, reseaux: {} };
     if (preControle.avertissements && preControle.avertissements.length) {
       journaliserIntegration({
