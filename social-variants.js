@@ -416,7 +416,7 @@ export function genererVariantes(fiche) {
   const fbTitre = `« ${nom} » — ${sansPointFinal(String(fiche?.ambiance || 'une ambiance unique').toLowerCase())}.`;
   const fbMatiere = `${matiere} · ${fiche?.montageRecommande || 'montage au choix'} · ${prix}. Pièce unique, fabriquée à la main dans notre atelier de Marrakech.`;
   // LOT-LIEN-01 : lien de l'œuvre si son slug est fourni (serveur), sinon repli.
-  const lienFb = fiche && fiche.slug ? LienOeuvre.construireLien(fiche.slug) : SITE_PUBLIC;
+  const lienFb = fiche && fiche.slug ? LienOeuvre.construireLien(fiche.slug, 'facebook') : SITE_PUBLIC;
   const fbCtas = [
     `📞 Contactez-nous : ${WHATSAPP_AFFICHE} (${WHATSAPP_LIEN})`,
     `🌐 Collection complète : ${lienFb}`
