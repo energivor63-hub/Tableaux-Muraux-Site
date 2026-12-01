@@ -430,7 +430,22 @@ app.post('/api/control-tower/trigger-integration', async (req, res) => {
     // Hook MICRO-11v2-ter : l'insertion en tête décale TOUS les rangs →
     // resync immédiate (carte + copies stables) avant tout envoi possible.
     const mediasStables = resyncMediasStablesApres('ajout produit');
-    res.type('application/json').json({ ...result, mediasStables });
+    // AUTO-INSERT permanent : fiche rang 1 (orientation/panneaux/prix plancher),
+    // TSV + orientations, remap file, tests rapides, commit LOCAL (jamais push).
+    let reconciliation = null;
+    try {
+      const { reconcilierInsertion } = await import('../registre/reconcilier_insertion.mjs');
+      reconciliation = reconcilierInsertion({ rang: 1 });
+    } catch (e) {
+      reconciliation = { ok: false, error: e && e.message ? e.message : String(e) };
+    }
+    res.type('application/json').json({
+      ...result,
+      success: result.success && reconciliation.ok,
+      mediasStables,
+      reconciliation,
+      tests: reconciliation && reconciliation.tests ? reconciliation.tests : null
+    });
   } catch (err) {
     console.error('Erreur intégration automatique:', err);
     res.status(400).type('application/json').json({
