@@ -12,6 +12,8 @@ import {
   validerGrille as validerGrilleTarifs,
   normaliserMatiere as normaliserMatiereFormule,
   normaliserMontage as normaliserMontageFormule,
+  lirePromotion as lirePromotionFormule,
+  appliquerRemise as appliquerRemiseFormule,
   FORMAT_PLANCHER
 } from '../registre/formules_tarifs.mjs';
 // 📚 Listes runtime : montages autorisés dérivés de contenu.js (zéro liste en dur).
@@ -1080,6 +1082,19 @@ export function prixPlancherTarifs(matiereLabel, montageLabel, panneaux = 1, for
  */
 export function prixReferenceTarifs(triptyque = false) {
   return prixReferenceFormule(lireTarifs(), triptyque);
+}
+
+/** Promotion LIVE depuis tarifs.json (curseur) — aucune constante. */
+export function lirePromotionTarifs(tarifsPath = path.join(ROOT_DIR, 'tarifs.json')) {
+  return lirePromotionFormule(lireTarifs(tarifsPath));
+}
+
+/** Détail { plein, remise, pourcentage } d'une combinaison (promo lue en direct). */
+export function prixCombinaisonRemiseTarifs(matiereLabel, montageLabel, panneaux = 1, formatId = null, tarifs = null) {
+  const grille = tarifs || lireTarifs();
+  const plein = prixCombinaisonTarifs(matiereLabel, montageLabel, panneaux, formatId, grille);
+  const promotion = lirePromotionFormule(grille);
+  return { ...appliquerRemiseFormule(plein, promotion), promotion };
 }
 
 export function libellePrixPlancher(montant) {

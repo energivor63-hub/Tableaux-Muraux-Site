@@ -281,7 +281,7 @@
         /* Gallery */
         .gallery-section { background: white; }
         .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2rem; }
-        .gallery-item { background: var(--light); border-radius: 20px; overflow: hidden; box-shadow: 0 5px 20px rgba(0,0,0,0.05); transition: all 0.3s; cursor: pointer; }
+        .gallery-item { background: #fff; border-radius: 20px; overflow: hidden; box-shadow: 0 5px 20px rgba(0,0,0,0.05); transition: all 0.3s; cursor: pointer; }
         .gallery-item:hover { transform: translateY(-10px); box-shadow: 0 15px 40px rgba(0,0,0,0.15); }
         .gallery-image { aspect-ratio: 1; background: linear-gradient(135deg, #ddd 0%, #bbb 100%); position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 4rem; }
         .gallery-image img { width: 100%; height: 100%; object-fit: cover; }
@@ -305,10 +305,20 @@
         .gallery-item { scroll-margin-top: 96px; }
         .gallery-item.cible-ancre { outline: 3px solid var(--primary); outline-offset: 6px; box-shadow: 0 0 0 8px rgba(198, 93, 59, .16); transition: outline-color .25s ease, box-shadow .25s ease; }
         .gallery-price.sur-demande { font-size: .95rem; letter-spacing: 1px; }
-        .gallery-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: .55rem; margin: .8rem 0 .6rem; }
-        .gallery-options label { display: flex; flex-direction: column; gap: .2rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: #6B7280; }
-        .gallery-options select { padding: .38rem .45rem; border: 1px solid #D9D2C5; border-radius: 7px; background: #fff; color: var(--dark); font-size: .82rem; font-family: inherit; width: 100%; min-width: 0; }
-        .gallery-options .opt-triptyque { flex-direction: row; align-items: center; gap: .45rem; grid-column: 1 / -1; text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 600; color: var(--dark); }
+        .gallery-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: end; margin-top: .4rem; }
+        .gallery-selectors { display: flex; flex-direction: column; gap: .5rem; }
+        .gallery-selectors label { display: flex; flex-direction: column; gap: .2rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: #6B7280; }
+        .gallery-selectors select { padding: .38rem .45rem; border: 1px solid #D9D2C5; border-radius: 7px; background: #fff; color: var(--dark); font-size: .82rem; font-family: inherit; width: 100%; min-width: 0; }
+        .gallery-selectors .opt-triptyque { flex-direction: row; align-items: center; gap: .45rem; text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 600; color: var(--dark); }
+        .gallery-buy { display: flex; flex-direction: column; align-items: flex-end; gap: .6rem; text-align: right; }
+        .gallery-price-block { display: flex; flex-direction: column; align-items: flex-end; gap: .15rem; }
+        .gallery-price-plein { color: var(--gray); font-size: .82rem; font-weight: 500; text-decoration: line-through; }
+        .promo-badge { display: inline-block; background: var(--primary); color: #fff; border-radius: 50px; padding: .12rem .5rem; font-size: .72rem; font-weight: 700; }
+        @media (max-width: 640px) {
+            .gallery-body { grid-template-columns: 1fr; align-items: stretch; }
+            .gallery-buy { align-items: flex-start; text-align: left; }
+            .gallery-price-block { align-items: flex-start; }
+        }
         .gallery-reference { text-align: center; color: #6B7280; margin: .6rem auto 1.4rem; font-size: .95rem; max-width: 760px; }
         .gallery-price.masque { color: var(--gray); font-style: italic; font-size: 1rem; letter-spacing: 2px; font-weight: 500; }
         .gallery-action { background: var(--dark); color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 50px; cursor: pointer; font-size: 0.9rem; transition: all 0.3s; display: flex; align-items: center; gap: 0.5rem; }
@@ -563,7 +573,6 @@
             <ul class="nav-links" id="nav-links">
                 <li><a href="#process" data-contenu="nav.linkProcess">Notre Processus</a></li>
                 <li><a href="#materials" data-contenu="nav.linkMaterials">Matériaux</a></li>
-                <li><a href="#montage" data-contenu="nav.linkMontage">Finitions</a></li>
                 <li><a href="#gallery" data-contenu="nav.linkGallery">Galerie</a></li>
                 <li><a href="tarifs.html" data-contenu="nav.linkTarifs">Tarifs</a></li>
                 <li><a href="#testimonials" data-contenu="nav.linkTestimonials">Avis</a></li>
@@ -672,22 +681,6 @@
         </div>
     </section>
 
-    <!-- Montage Options -->
-    <section class="montage-section" id="montage">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag" data-contenu="montage.sectionTag">Finitions</span>
-                <h2 id="montage-titre"></h2>
-                <p id="montage-soustitre"></p>
-            </div>
-            <div class="montage-grid" id="montage-grid"></div>
-            <div class="dimensions-box" id="dimensions-box"></div>
-            <div class="section-image" id="finitions-image">
-                <span class="placeholder">🖼️</span>
-            </div>
-        </div>
-    </section>
-
     <!-- Gallery -->
     <section class="gallery-section" id="gallery">
         <div class="container">
@@ -763,7 +756,6 @@
                     <ul>
                         <li><a href="#process" data-contenu="footer.linkProcess">Notre Processus</a></li>
                         <li><a href="#materials" data-contenu="footer.linkMaterials">Matériaux</a></li>
-                        <li><a href="#montage" data-contenu="footer.linkMontage">Finitions</a></li>
                         <li><a href="#gallery" data-contenu="footer.linkGallery">Galerie</a></li>
                         <li><a href="#testimonials" data-contenu="footer.linkTestimonials">Avis clients</a></li>
                         <li><a href="#contact" data-contenu="footer.linkContact">Contact</a></li>
@@ -774,7 +766,6 @@
                     <ul>
                         <li><a href="#process">Processus créatif</a></li>
                         <li><a href="#materials">Nos matériaux</a></li>
-                        <li><a href="#montage">Options de montage</a></li>
                         <li><a href="#contact">Sur mesure</a></li>
                         <li><a href="#contact">Livraison</a></li>
                     </ul>
@@ -871,15 +862,6 @@
         imgMateriaux.onload = () => { materiauxImageEl.innerHTML = `<img src="${imagesSections.materiaux}" alt="Matériaux premium Tableaux Muraux" />`; };
         imgMateriaux.onerror = () => { materiauxImageEl.innerHTML = `<span class="placeholder">✨</span>`; };
         imgMateriaux.src = imagesSections.materiaux;
-    }
-    
-    // Image Finitions
-    if (imagesSections.finitions) {
-        const finitionsImageEl = document.getElementById('finitions-image');
-        const imgFinitions = new Image();
-        imgFinitions.onload = () => { finitionsImageEl.innerHTML = `<img src="${imagesSections.finitions}" alt="Finitions et montage" />`; };
-        imgFinitions.onerror = () => { finitionsImageEl.innerHTML = `<span class="placeholder">🖼️</span>`; };
-        imgFinitions.src = imagesSections.finitions;
     }
     
     // Image Commander
@@ -1106,29 +1088,6 @@
         </div>
     `).join('');
 
-    // ═══ MONTAGE OPTIONS ═══
-    const montage = CONTENU_SITE.montage;
-    document.getElementById('montage-titre').textContent = montage.titre;
-    document.getElementById('montage-soustitre').textContent = montage.sousTitre;
-    document.getElementById('montage-grid').innerHTML = montage.options.map(o => `
-        <div class="montage-card">
-            <div class="montage-card-icon">${o.icone}</div>
-            <h3>${o.titre}</h3>
-            <p>${o.description}</p>
-            <ul class="montage-avantages">
-                ${o.avantages.map(a => `<li>${a}</li>`).join('')}
-            </ul>
-        </div>
-    `).join('');
-    const dim = montage.dimensions;
-    document.getElementById('dimensions-box').innerHTML = `
-        <h3>📏 ${dim.titre}</h3>
-        <p>${dim.description}</p>
-        <ul class="dimensions-list">
-            ${dim.exemples.map(e => `<li>${e}</li>`).join('')}
-        </ul>
-    `;
-
     // ═══ GALLERY (produits) ═══
     // Ancre native #oeuvre-<slug> : le slug vient de catalogue-meta.js
     // (implémentation unique, homonymes suffixés -2). index.html ne le
@@ -1155,6 +1114,20 @@
             finition: lire('.opt-finition'),
             triptyque: caseTriptyque ? caseTriptyque.checked : false
         };
+    }
+
+    /** Bloc prix : barré plein + badge −p% + remise, ou prix plein seul. */
+    function htmlPrix(plein, tarifs) {
+        const promo = Prix.lirePromotion(tarifs);
+        if (!promo.actif) {
+            return `<span class="gallery-price">Prix ${Prix.formatMontant(plein)} MAD</span>`;
+        }
+        const detail = Prix.appliquerRemise(plein, promo);
+        return `<div class="gallery-price-block">`
+            + `<s class="gallery-price-plein">Prix ${Prix.formatMontant(detail.plein)} MAD</s>`
+            + `<span class="promo-badge">−${promo.pourcentage}%</span>`
+            + `<span class="gallery-price">Prix ${Prix.formatMontantRemise(detail.remise)} MAD</span>`
+            + `</div>`;
     }
 
     /** Filtres catégorie/style/environnement supprimés (LOT-UX-02) : la
@@ -1188,11 +1161,11 @@
             const fiche = ficheParIndex.get(index);
             const surDemande = Prix.estIncertaine(p);
             const triptyqueDisponible = Prix.optionTriptyqueDisponible(p);
-            let prixTexte = Prix.prixAffiche(p);
+            let prixHtml = `<span class="gallery-price ${Prix.prixEstMasque(p) ? 'masque' : ''}">${Prix.prixAffiche(p)}</span>`;
             let optionsHtml = '';
 
             if (surDemande) {
-                prixTexte = Prix.MENTION_SUR_DEMANDE;
+                prixHtml = `<span class="gallery-price sur-demande">${Prix.MENTION_SUR_DEMANDE}</span>`;
             } else if (tarifs && combinaisonReference) {
                 // Défaut : format de référence de l'orientation (portrait 80×120,
                 // paysage 120×80), bâche, tendu ; triptyque coché d'office pour
@@ -1205,11 +1178,11 @@
                     finition: combinaisonReference.finition,
                     triptyque: triptyqueDisponible
                 });
-                prixTexte = 'Prix ' + calcul.montant + ' MAD';
+                prixHtml = htmlPrix(calcul.montant, tarifs);
                 optionsHtml = `
-                <div class="gallery-options">
-                    <label><span>Format</span>${optionsSelectHtml(formatsCarte, formatDefaut.id, 'opt-format')}</label>
+                <div class="gallery-selectors">
                     <label><span>Support</span>${optionsSelectHtml(tarifs.supports, combinaisonReference.support, 'opt-support')}</label>
+                    <label><span>Format</span>${optionsSelectHtml(formatsCarte, formatDefaut.id, 'opt-format')}</label>
                     <label><span>Finition</span>${optionsSelectHtml(tarifs.finitions, combinaisonReference.finition, 'opt-finition')}</label>
                     ${triptyqueDisponible ? '<label class="opt-triptyque"><input type="checkbox" class="opt-triptyque-case" checked> Triptyque (3 panneaux)</label>' : ''}
                 </div>`;
@@ -1223,23 +1196,12 @@
             <div class="gallery-info">
                 <h4>${p.nom}</h4>
                 <p>${p.description}</p>
-                <div class="gallery-meta">
-                    ${p.categorie ? `<span class="meta-tag categorie">🏷️ ${p.categorie}</span>` : ''}
-                    ${p.style ? `<span class="meta-tag style">🎨 ${p.style}</span>` : ''}
-                    ${p.environnement ? `<span class="meta-tag env">🏠 ${p.environnement}</span>` : ''}
-                    ${p.materiauRecommande ? `<span class="meta-tag materiau">✨ ${p.materiauRecommande}</span>` : ''}
-                    ${p.montageRecommande ? `<span class="meta-tag montage">🖼️ ${p.montageRecommande}</span>` : ''}
-                </div>
-                ${p.couleurs && p.couleurs.length > 0 ? `
-                    <div class="gallery-couleurs">
-                        ${p.couleurs.map(c => `<span class="couleur-tag">🎨 ${c}</span>`).join('')}
+                <div class="gallery-body">
+                    ${optionsHtml}
+                    <div class="gallery-buy">
+                        <div class="gallery-prix-zone">${prixHtml}</div>
+                        <button class="gallery-action" data-product="${p.nom}">Commander</button>
                     </div>
-                ` : ''}
-                ${p.ambiance ? `<div class="gallery-ambiance">✨ ${p.ambiance}</div>` : ''}
-                ${optionsHtml}
-                <div class="gallery-footer">
-                    <span class="gallery-price ${Prix.prixEstMasque(p) ? 'masque' : ''} ${surDemande ? 'sur-demande' : ''}">${prixTexte}</span>
-                    <button class="gallery-action" data-product="${p.nom}">Commander</button>
                 </div>
             </div>
         </div>
@@ -1271,16 +1233,15 @@
 
             // Le bloc sélecteurs (labels, selects, option triptyque) ne doit
             // JAMAIS propager un clic vers le lightbox de la galerie.
-            const blocOptions = carte.querySelector('.gallery-options');
+            const blocOptions = carte.querySelector('.gallery-selectors');
             if (blocOptions) blocOptions.addEventListener('click', (e) => e.stopPropagation());
 
             const majPrix = () => {
                 if (!tarifs || Prix.estIncertaine(produit)) return;
                 try {
                     const montant = Prix.calculerPrix(tarifs, optionsDeCarte(carte)).montant;
-                    const elPrix = carte.querySelector('.gallery-price');
-                    elPrix.textContent = 'Prix ' + montant + ' MAD';
-                    elPrix.classList.remove('sur-demande');
+                    const zone = carte.querySelector('.gallery-prix-zone');
+                    if (zone) zone.innerHTML = htmlPrix(montant, tarifs);
                 } catch (err) {
                     console.warn('[prix] combinaison invalide :', err.message);
                 }
@@ -1314,7 +1275,7 @@
                 if (suivi) {
                     let montant = null;
                     if (surGrille) {
-                        try { montant = Prix.calculerPrix(tarifs, optionsDeCarte(carte)).montant; } catch (err) { montant = null; }
+                        try { montant = Prix.appliquerRemise(Prix.calculerPrix(tarifs, optionsDeCarte(carte)).montant, Prix.lirePromotion(tarifs)).remise; } catch (err) { montant = null; }
                     }
                     suivi.whatsappClick({ slug: slug, montant: montant });
                 }
@@ -1474,7 +1435,7 @@
         if (!grille) return null;
         try {
             const reference = Object.assign({}, Prix.optionsReference(grille), { triptyque: false });
-            return Prix.calculerPrix(grille, reference).montant;
+            return Prix.appliquerRemise(Prix.calculerPrix(grille, reference).montant, Prix.lirePromotion(grille)).remise;
         } catch (err) {
             return null;
         }
@@ -1542,7 +1503,7 @@
     document.getElementById('gallery-grid').addEventListener('click', function(e) {
         const zoneImage = e.target.closest('.gallery-image');
         if (!zoneImage) return;
-        if (e.target.closest('.gallery-options, .gallery-action')) return;
+        if (e.target.closest('.gallery-selectors, .gallery-action')) return;
 
         const imgEl = zoneImage.querySelector('img');
         if (!imgEl) return; // pas d'image (produit avec fallback emoji)

@@ -47,6 +47,76 @@
         return Math.round(Number(valeur) / ARRONDI) * ARRONDI;
     }
 
+    // ── PROMOTION : curseur lu dans tarifs.json (aucune constante) ──────
+    /** Arrondi décimal de la remise (2 décimales par défaut). */
+    function round2(valeur, decimales) {
+        var d = parseInt(decimales, 10);
+        if (!isFinite(d) || d < 0 || d > 6) d = 2;
+        var f = Math.pow(10, d);
+        return Math.round(Number(valeur) * f) / f;
+    }
+
+    /** Promotion normalisée (garde : pourcentage non numérique ou hors 0..90). */
+    function lirePromotion(tarifs) {
+        var p = (tarifs && typeof tarifs.promotion === 'object' && tarifs.promotion) ? tarifs.promotion : {};
+        var decimales = parseInt(p.arrondi_remise_decimales, 10);
+        if (!isFinite(decimales) || decimales < 0 || decimales > 6) decimales = 2;
+        var brut = p.pourcentage;
+        var num = (typeof brut === 'number') ? brut : Number(String(brut == null ? '' : brut).replace(',', '.'));
+        var valide = isFinite(num) && num >= 0 && num <= 90;
+        var configuree = p.actif === true;
+        var alerte = (configuree && !valide)
+            ? 'promotion ignorée : pourcentage « ' + brut + ' » non numérique ou hors 0..90 — prix plein appliqué'
+            : null;
+        var actif = configuree && valide && num > 0;
+        return {
+            actif: actif,
+            configuree: configuree,
+            pourcentage: actif ? num : 0,
+            pourcentageBrut: (brut == null ? null : brut),
+            portee: p.portee || 'toutes_oeuvres',
+            debut: p.debut || null,
+            fin: p.fin || null,
+            arrondi_remise_decimales: decimales,
+            valide: valide,
+            alerte: alerte
+        };
+    }
+
+    /** Remise appliquée au prix PLEIN (triptyque déjà ×2, arrondi5 intact). */
+    function appliquerRemise(prixPlein, promotion) {
+        var p = promotion || {};
+        var plein = Number(prixPlein);
+        if (!p.actif || !(Number(p.pourcentage) > 0)) {
+            return { plein: plein, remise: plein, pourcentage: 0, actif: false };
+        }
+        return {
+            plein: plein,
+            remise: round2(plein * (1 - Number(p.pourcentage) / 100), p.arrondi_remise_decimales),
+            pourcentage: Number(p.pourcentage),
+            actif: true
+        };
+    }
+
+    /** Montant entier → « 335 », décimal → « 284,75 ». */
+    function formatMontant(montant) {
+        var n = Number(montant);
+        if (!isFinite(n)) return '';
+        return Number.isInteger(n) ? String(n) : String(n).replace('.', ',');
+    }
+
+    /** Remise affichée avec ses 2 décimales : « 284,75 ». */
+    function formatMontantRemise(montant) {
+        var n = Number(montant);
+        if (!isFinite(n)) return '';
+        return n.toFixed(2).replace('.', ',');
+    }
+
+    /** Montant d'un détail promo : 2 déc. si remise, entier sinon. */
+    function formatMontantDetail(detail) {
+        return (detail && detail.actif) ? formatMontantRemise(detail.remise) : formatMontant(detail && detail.remise);
+    }
+
     function formatDe(tarifs, id) {
         if (!tarifs || !Array.isArray(tarifs.formats)) return null;
         var cible = String(id || tarifs.reference_format || '');
@@ -261,18 +331,44 @@
         return v === true || (typeof v === 'string' && /^(true|oui|1)$/i.test(v.trim()));
     }
 
-    /** Prix de carte public : « 335 MAD » / « 670 MAD » / « Sur demande ». */
+    /** Prix de carte public : « 284,75 MAD » (remisé) / « Sur demande ». */
     function prixCarte(produit, tarifs) {
         if (!tarifs) return null;
         if (estIncertaine(produit)) return MENTION_SUR_DEMANDE;
-        if (estTriptyqueProduit(produit)) return libelleReference(tarifs, true);
-        var formatRef = formatReferenceProduit(tarifs, produit);
-        return calculerPrix(tarifs, {
-            formatId: formatRef && formatRef.id,
-            support: 'bache',
-            finition: 'tendu',
-            triptyque: false
-        }).montant + ' MAD';
+        var plein = estTriptyqueProduit(produit)
+            ? prixReference(tarifs, true)
+            : calculerPrix(tarifs, {
+                formatId: (formatReferenceProduit(tarifs, produit) || {}).id,
+                support: 'bache',
+                finition: 'tendu',
+                triptyque: false
+            }).montant;
+        var detail = appliquerRemise(plein, lirePromotion(tarifs));
+        return formatMontantDetail(detail) + ' MAD';
+    }
+
+    /** Détail prix de carte : { actif, plein, remise, pourcentage, mention }. */
+    function prixCarteDetail(produit, tarifs) {
+        if (!tarifs) return null;
+        if (estIncertaine(produit)) {
+            return { actif: false, plein: null, remise: null, pourcentage: 0, mention: MENTION_SUR_DEMANDE };
+        }
+        var plein = estTriptyqueProduit(produit)
+            ? prixReference(tarifs, true)
+            : calculerPrix(tarifs, {
+                formatId: (formatReferenceProduit(tarifs, produit) || {}).id,
+                support: 'bache',
+                finition: 'tendu',
+                triptyque: false
+            }).montant;
+        var detail = appliquerRemise(plein, lirePromotion(tarifs));
+        return {
+            actif: detail.actif,
+            plein: detail.plein,
+            remise: detail.remise,
+            pourcentage: detail.pourcentage,
+            mention: formatMontantDetail(detail) + ' MAD'
+        };
     }
 
     /** Message WhatsApp pré-rempli — NON encodé (le caller encode UNE fois). */
@@ -291,7 +387,8 @@
             : calcul.format.label;
         return 'Je suis intéressé(e) par « ' + nom + ' » — '
             + designation + ', ' + calcul.support.label + ', '
-            + calcul.finition.label + ' : ' + calcul.montant + ' MAD.';
+            + calcul.finition.label + ' : '
+            + formatMontantDetail(appliquerRemise(calcul.montant, lirePromotion(tarifs))) + ' MAD.';
     }
 
     /** Message générique d'une combinaison (page tarifs) — NON encodé. */
@@ -309,7 +406,7 @@
             : calcul.format.label;
         return 'Je souhaite commander : ' + designation + ', '
             + calcul.support.label + ', ' + calcul.finition.label
-            + ' — ' + calcul.montant + ' MAD.';
+            + ' — ' + formatMontantDetail(appliquerRemise(calcul.montant, lirePromotion(tarifs))) + ' MAD.';
     }
 
     var api = {
@@ -319,6 +416,12 @@
         prixEstMasque: prixEstMasque,
         prixAffiche: prixAffiche,
         arrondi5: arrondi5,
+        round2: round2,
+        lirePromotion: lirePromotion,
+        appliquerRemise: appliquerRemise,
+        formatMontant: formatMontant,
+        formatMontantRemise: formatMontantRemise,
+        formatMontantDetail: formatMontantDetail,
         formatDe: formatDe,
         orientationDe: orientationDe,
         formatsPourOrientation: formatsPourOrientation,
@@ -341,6 +444,7 @@
         optionTriptyqueDisponible: optionTriptyqueDisponible,
         estIncertaine: estIncertaine,
         prixCarte: prixCarte,
+        prixCarteDetail: prixCarteDetail,
         messageOffre: messageOffre,
         messageCombinaison: messageCombinaison
     };

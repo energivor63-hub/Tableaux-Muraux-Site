@@ -84,6 +84,10 @@
         thead th { background: #F2EDE5; color: var(--bleu-nuit); font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; }
         tbody tr:last-child td { border-bottom: none; }
         td.prix { font-weight: 700; color: var(--bleu-nuit); white-space: nowrap; }
+        td.prix s { color: var(--gris); font-weight: 500; font-size: .82rem; }
+        td.prix .prix-remise { color: var(--bleu-nuit); font-weight: 700; }
+        .promo-banner { display: inline-block; margin-top: .9rem; background: var(--ocre); color: #fff; padding: .5rem 1rem; border-radius: 50px; font-weight: 700; font-size: .92rem; }
+        .promo-banner[hidden] { display: none; }
         td.cta { display: flex; gap: .5rem; flex-wrap: wrap; }
         .cta a { display: inline-block; padding: .42rem .8rem; border-radius: 50px; background: var(--ocre); color: #fff; text-decoration: none; font-size: .78rem; font-weight: 600; white-space: nowrap; }
         .cta a.secondaire { background: transparent; color: var(--ocre-fonce); border: 1px solid var(--ocre); }
@@ -127,6 +131,7 @@
             <h1>Chaque format, chaque finition, prix affiché.</h1>
             <p>Tous les prix sont calculés en direct depuis la grille tarifaire de l'atelier. Choisissez votre combinaison, le message WhatsApp se prépare avec le libellé exact et le prix.</p>
             <p id="reference"></p>
+            <p id="promo-banner" class="promo-banner" hidden></p>
             <p class="note">TVA non applicable — auto-entrepreneur · Prix valables 30 jours à compter de la date d'édition.</p>
         </div>
     </header>
@@ -188,14 +193,19 @@
                         triptyque: triptyque
                     };
                     var calcul = Prix.calculerPrix(tarifs, options);
+                    var detail = Prix.appliquerRemise(calcul.montant, Prix.lirePromotion(tarifs));
+                    var prixHtml = detail.actif
+                        ? '<s class="prix-plein">' + Prix.formatMontant(detail.plein) + ' MAD</s><br>'
+                            + '<span class="prix-remise">' + Prix.formatMontantRemise(detail.remise) + ' MAD</span>'
+                        : '<span class="prix-remise">' + Prix.formatMontant(detail.plein) + ' MAD</span>';
                     var message = Prix.messageCombinaison(tarifs, options);
                     lignes.push(
                         '<tr data-support="' + support.id + '" data-finition="' + finition.id + '">'
                         + '<td>' + support.label + '</td>'
                         + '<td>' + finition.label + '</td>'
-                        + '<td class="prix">' + calcul.montant + ' MAD</td>'
+                        + '<td class="prix">' + prixHtml + '</td>'
                         + '<td class="cta"><a href="' + lienWhatsApp(message) + '" target="_blank" rel="noopener"'
-                        + ' data-montant="' + calcul.montant + '" data-offre="' + offre + '">Commander</a></td>'
+                        + ' data-montant="' + detail.remise + '" data-offre="' + offre + '">Commander</a></td>'
                         + '</tr>'
                     );
                 });
@@ -245,6 +255,12 @@
 
         Tarifs.charger('tarifs.json').then(function (tarifs) {
             document.getElementById('reference').textContent = Prix.mentionReference(tarifs);
+            var promo = Prix.lirePromotion(tarifs);
+            var banniere = document.getElementById('promo-banner');
+            if (banniere && promo.actif) {
+                banniere.hidden = false;
+                banniere.textContent = '−' + promo.pourcentage + ' % sur toutes les œuvres — prix remisés affichés';
+            }
             var portrait = Prix.formatsPourOrientation(tarifs, 'portrait');
             var paysage = Prix.formatsPourOrientation(tarifs, 'paysage');
             var carres = Prix.formatsPourOrientation(tarifs, 'carre');

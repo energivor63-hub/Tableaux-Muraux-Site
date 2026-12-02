@@ -3,9 +3,20 @@
   "edition": "2026-11-29",
   "validite_jours": 30,
   "devise": "MAD",
+  "promotion": {
+    "actif": true,
+    "pourcentage": 15,
+    "portee": "toutes_oeuvres",
+    "debut": "2026-11-30",
+    "fin": null,
+    "arrondi_remise_decimales": 2
+  },
   "reference_format": "80x120",
   "bois_actif": "pin",
-  "bois_prepares": ["hetre", "chene"],
+  "bois_prepares": [
+    "hetre",
+    "chene"
+  ],
   "taux_matieres_premieres": {
     "bache_m2": 350,
     "canvas_m2": 600,
@@ -33,30 +44,140 @@
     }
   },
   "formats": [
-    { "id": "40x50",   "label": "40 × 50 cm",   "l_m": 0.40, "h_m": 0.50, "orientation": "portrait" },
-    { "id": "50x70",   "label": "50 × 70 cm",   "l_m": 0.50, "h_m": 0.70, "orientation": "portrait" },
-    { "id": "60x80",   "label": "60 × 80 cm",   "l_m": 0.60, "h_m": 0.80, "orientation": "portrait" },
-    { "id": "80x120",  "label": "80 × 120 cm",  "l_m": 0.80, "h_m": 1.20, "orientation": "portrait" },
-    { "id": "100x150", "label": "100 × 150 cm", "l_m": 1.00, "h_m": 1.50, "orientation": "portrait" },
-    { "id": "50x40",   "label": "50 × 40 cm",   "l_m": 0.50, "h_m": 0.40, "orientation": "paysage" },
-    { "id": "70x50",   "label": "70 × 50 cm",   "l_m": 0.70, "h_m": 0.50, "orientation": "paysage" },
-    { "id": "80x60",   "label": "80 × 60 cm",   "l_m": 0.80, "h_m": 0.60, "orientation": "paysage" },
-    { "id": "120x80",  "label": "120 × 80 cm",  "l_m": 1.20, "h_m": 0.80, "orientation": "paysage" },
-    { "id": "150x100", "label": "150 × 100 cm", "l_m": 1.50, "h_m": 1.00, "orientation": "paysage" },
-    { "id": "50x50",   "label": "50 × 50 cm",   "l_m": 0.50, "h_m": 0.50, "orientation": "carre" },
-    { "id": "60x60",   "label": "60 × 60 cm",   "l_m": 0.60, "h_m": 0.60, "orientation": "carre" },
-    { "id": "70x70",   "label": "70 × 70 cm",   "l_m": 0.70, "h_m": 0.70, "orientation": "carre" },
-    { "id": "100x100",   "label": "100 × 100 cm",   "l_m": 1.00, "h_m": 1.00, "orientation": "carre" },
-    { "id": "120x120",   "label": "120 × 120 cm",   "l_m": 1.20, "h_m": 1.20, "orientation": "carre" }
+    {
+      "id": "40x50",
+      "label": "40 × 50 cm",
+      "l_m": 0.4,
+      "h_m": 0.5,
+      "orientation": "portrait"
+    },
+    {
+      "id": "50x70",
+      "label": "50 × 70 cm",
+      "l_m": 0.5,
+      "h_m": 0.7,
+      "orientation": "portrait"
+    },
+    {
+      "id": "60x80",
+      "label": "60 × 80 cm",
+      "l_m": 0.6,
+      "h_m": 0.8,
+      "orientation": "portrait"
+    },
+    {
+      "id": "80x120",
+      "label": "80 × 120 cm",
+      "l_m": 0.8,
+      "h_m": 1.2,
+      "orientation": "portrait"
+    },
+    {
+      "id": "100x150",
+      "label": "100 × 150 cm",
+      "l_m": 1,
+      "h_m": 1.5,
+      "orientation": "portrait"
+    },
+    {
+      "id": "50x40",
+      "label": "50 × 40 cm",
+      "l_m": 0.5,
+      "h_m": 0.4,
+      "orientation": "paysage"
+    },
+    {
+      "id": "70x50",
+      "label": "70 × 50 cm",
+      "l_m": 0.7,
+      "h_m": 0.5,
+      "orientation": "paysage"
+    },
+    {
+      "id": "80x60",
+      "label": "80 × 60 cm",
+      "l_m": 0.8,
+      "h_m": 0.6,
+      "orientation": "paysage"
+    },
+    {
+      "id": "120x80",
+      "label": "120 × 80 cm",
+      "l_m": 1.2,
+      "h_m": 0.8,
+      "orientation": "paysage"
+    },
+    {
+      "id": "150x100",
+      "label": "150 × 100 cm",
+      "l_m": 1.5,
+      "h_m": 1,
+      "orientation": "paysage"
+    },
+    {
+      "id": "50x50",
+      "label": "50 × 50 cm",
+      "l_m": 0.5,
+      "h_m": 0.5,
+      "orientation": "carre"
+    },
+    {
+      "id": "60x60",
+      "label": "60 × 60 cm",
+      "l_m": 0.6,
+      "h_m": 0.6,
+      "orientation": "carre"
+    },
+    {
+      "id": "70x70",
+      "label": "70 × 70 cm",
+      "l_m": 0.7,
+      "h_m": 0.7,
+      "orientation": "carre"
+    },
+    {
+      "id": "100x100",
+      "label": "100 × 100 cm",
+      "l_m": 1,
+      "h_m": 1,
+      "orientation": "carre"
+    },
+    {
+      "id": "120x120",
+      "label": "120 × 120 cm",
+      "l_m": 1.2,
+      "h_m": 1.2,
+      "orientation": "carre"
+    }
   ],
-  "formats_triptyque": ["80x60", "120x80", "150x100"],
+  "formats_triptyque": [
+    "80x60",
+    "120x80",
+    "150x100"
+  ],
   "supports": [
-    { "id": "bache",  "label": "Bâche premium", "taux": "bache_m2" },
-    { "id": "canvas", "label": "Toile canvas",  "taux": "canvas_m2" }
+    {
+      "id": "bache",
+      "label": "Bâche premium",
+      "taux": "bache_m2"
+    },
+    {
+      "id": "canvas",
+      "label": "Toile canvas",
+      "taux": "canvas_m2"
+    }
   ],
   "finitions": [
-    { "id": "tendu",    "label": "Tendu sur châssis",         "taux_cadre": null },
-    { "id": "flottant", "label": "Cadre Américain Flottant", "taux_cadre": "cadre_pin_ml" }
+    {
+      "id": "tendu",
+      "label": "Tendu sur châssis",
+      "taux_cadre": null
+    },
+    {
+      "id": "flottant",
+      "label": "Cadre Américain Flottant",
+      "taux_cadre": "cadre_pin_ml"
+    }
   ],
   "regles": {
     "single": "arrondi5(surface_m2 × taux_matieres_premieres.<bache|canvas>_m2)",
