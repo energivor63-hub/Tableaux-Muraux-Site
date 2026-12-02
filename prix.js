@@ -272,12 +272,16 @@
         return prixReference(tarifs, triptyque) + ' MAD';
     }
 
-    /** Mention exacte affichée sous la galerie. */
+    /** Mention exacte affichée sous la galerie — remisée si le curseur est actif. */
     function mentionReference(tarifs) {
         var format = formatDe(tarifs, tarifs && tarifs.reference_format);
-        return libelleReference(tarifs, false)
+        var detail = appliquerRemise(prixReference(tarifs, false), lirePromotion(tarifs));
+        return formatMontantDetail(detail) + ' MAD'
             + ' — format ' + (format ? format.label : '')
-            + ', bâche tendue sur châssis pin · autres formats et finitions disponibles';
+            + ', bâche tendue sur châssis pin'
+            + (detail.actif
+                ? ' · −' + detail.pourcentage + '% aujourd\'hui'
+                : ' · autres formats et finitions disponibles');
     }
 
     /** Libellé exact de l'option triptyque (formatId omis ⇒ format de référence). */
