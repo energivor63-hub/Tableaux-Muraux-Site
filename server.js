@@ -34,17 +34,16 @@ import {
   definirVideoUrlFiche
 } from './control-tower-engine.js';
 // SESSION 2026-09-17 : publication unifiée Buffer GraphQL (facebook + instagram + pinterest)
-import { publierViaBufferGraphql, appliquerLimitePinterest500, lireCanaux, requeteGraphQL, sonderEditionPost, remesierPostMedia, remesierPostMediaVideo } from './buffer-graphql.js';
-// 🎬 MICRO-13 — hébergement public contrôlé des MP4 (kappa.lol → x0.at),
+import { publierViaBufferGraphql, appliquerLimitePinterest500, lireCanaux, requeteGraphQL, sonderEditionPost, remesierPostMedia } from './buffer-graphql.js';
+// 🎬 MICRO-13 — hébergement public contrôlé des MP4 (GitHub Releases),
 // carte registre/video-map.json (slug + SHA256) et vérification HEAD stricte.
 import {
-  obtenirUrlVideoPublique,
   verifierUrlVideo,
   lireVideoMap,
   VIDEO_MAP_PATH
 } from '../registre/hebergeur_videos.mjs';
 // 🚀 REHOST-AUTO — voie « sans URL » : upload GitHub Releases (tag auto).
-// kappa.lol / x0.at restent hors circuit de la voie auto (morts/rejetés Buffer).
+// Les anciens hébergeurs morts restent hors circuit de la voie auto.
 import { uploadAsset } from '../registre/hebergeur_releases.mjs';
 // 🕰️ MICRO-13.3 — référence UNIQUE heure murale Casablanca → UTC (Intl, TZ
 // indépendant du poste). Toute programmation passe par normaliserDueAt :
@@ -78,7 +77,7 @@ import {
 // dépendances injectées (testable sans réseau).
 import { executerVideoWatch, selectionnerVideosFutures } from './video-watch.js';
 // 🛡️ MICRO-13.3 v2.1 — cache HEAD TTL 5 min par URL + dédoublonnage par
-// passage (anti-throttle kappa.lol). Logs : transitions + 1 synthèse/passage.
+// passage (anti-throttle hébergeur vidéo). Logs : transitions + 1 synthèse/passage.
 import {
   creerCacheMediaCheck,
   creerVerificateurCache,
@@ -958,7 +957,7 @@ const verifierMediaAvecCache = creerVerificateurCache({
 async function _verifierVideoPubliqueBrut(videoUrl, tailleAttendueOctets) {
   const url = String(videoUrl || '').trim();
   if (!url) {
-    return { ok: false, url, erreur: 'URL vidéo publique manquante — collez l’URL publique de la vidéo (hôtes approuvés : kappa.lol, x0.at, https://archive.org/download/…/*.mp4) ; localhost non publiable.' };
+    return { ok: false, url, erreur: 'URL vidéo publique manquante — collez l’URL publique de la vidéo (GitHub Releases ou https://archive.org/download/…/*.mp4) ; localhost non publiable.' };
   }
   const hebergeur = classerHebergeurVideo(url);
   // Hôtes approuvés : video/* partout ; application/octet-stream accepté pour
@@ -2036,13 +2035,50 @@ app.get('/api/social/videos', (req, res) => {
 // MICRO-13 — VIDÉO AUTOMATIQUE : hébergement public, carte SHA, watchdog
 // ─────────────────────────────────────────────────────────────────────────
 const MOTIF_FICHIER_VIDEO = /^produit-\d+(?:-reel)?\.mp4$/i;
+// Nom de fichier vidéo sûr : slug kebab-case (ou produit-N/-reel) + .mp4.
+const MOTIF_NOM_VIDEO_CARTE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/i;
 
-/** Résout un fichier vidéo local SANS traversée de dossier (whitelist motif). */
-function cheminVideoLocale(fichier) {
-  const nom = path.basename(String(fichier || '').trim());
-  if (!MOTIF_FICHIER_VIDEO.test(nom)) return null;
+/**
+ * Résout un fichier vidéo local STRICTEMENT via registre/video-map.json.
+ *   - le client ne fournit qu'un BASENAME : tout chemin (`/`, `\`, `..`,
+ *     lecteur Windows) est refusé tel quel ;
+ *   - le nom doit être un slug kebab-case/produit-N + `.mp4` ;
+ *   - la carte est la seule source : match sur `slug` (clé split(':')[0]) OU
+ *     basename de `entree.fichier` ; une seule entrée canonique exigée ;
+ *   - le chemin final est reconstruit depuis le nom de la CARTE + videos/,
+ *     jamais depuis la chaîne client, et le fichier doit exister sur disque.
+ * @returns {{chemin:string, nom:string, slug:string}|null}
+ */
+function resoudreFichierVideoCarte(fichier) {
+  const brut = String(fichier || '').trim();
+  if (!brut || brut !== path.basename(brut) || /[\\/]/.test(brut) || brut.includes('..')) return null;
+  if (!MOTIF_NOM_VIDEO_CARTE.test(brut)) return null;
+
+  const nomDemande = brut.toLowerCase();
+  const slugDemande = nomDemande.replace(/\.mp4$/i, '');
+  const map = lireVideoMap(VIDEO_MAP_PATH);
+  const candidats = new Map();
+
+  for (const [cle, e] of Object.entries(map || {})) {
+    if (cle === 'exclusions' || !e || typeof e !== 'object') continue;
+    const nomCarte = path.basename(String(e.fichier || '').trim());
+    if (!nomCarte || !MOTIF_NOM_VIDEO_CARTE.test(nomCarte)) continue;
+    const slugCarte = String(e.slug || cle.split(':')[0]).trim().toLowerCase();
+    if (slugCarte !== slugDemande && nomCarte.toLowerCase() !== nomDemande) continue;
+    candidats.set(`${slugCarte}::${nomCarte.toLowerCase()}`, { slug: slugCarte, nom: nomCarte });
+  }
+  if (candidats.size !== 1) return null;
+
+  const { slug, nom } = [...candidats.values()][0];
   const chemin = path.join(VIDEOS_DIR, nom);
-  return fs.existsSync(chemin) && fs.statSync(chemin).isFile() ? chemin : null;
+  if (!fs.existsSync(chemin) || !fs.statSync(chemin).isFile()) return null;
+  return { chemin, nom, slug };
+}
+
+/** Résout un fichier vidéo local via la carte (aucun chemin client accepté). */
+function cheminVideoLocale(fichier) {
+  const resolution = resoudreFichierVideoCarte(fichier);
+  return resolution ? resolution.chemin : null;
 }
 
 /** Identifie le slug vidéo : produit-N (+ -reel) — jamais le nom du produit. */
@@ -2077,7 +2113,7 @@ function resoudreSlugCarteVideo(map, fichier) {
  * → uploadAsset(slug, fichier) sur GitHub Releases (tag `auto`) et renvoie
  *   { url, sha, reuse } ; la carte passe urlPublique = Releases (archive → miroir).
  * Échec → HTTP 4xx : « voie auto indisponible, collez une URL ».
- * JAMAIS kappa.lol / x0.at sur cette voie.
+ * AUCUN hébergeur vidéo mort sur cette voie.
  */
 app.post('/api/social/video-upload', async (req, res) => {
   const corps = req.body || {};
@@ -2090,7 +2126,8 @@ app.post('/api/social/video-upload', async (req, res) => {
     repli: 'collez une URL publique (Archive.org ou GitHub Releases) dans le champ URL'
   });
   try {
-    const fichier = path.basename(String(corps.fichier || '').trim());
+    // Aucun basename préalable : cheminVideoLocale refuse tout chemin client.
+    const fichier = String(corps.fichier || '').trim();
     const chemin = cheminVideoLocale(fichier);
     if (!chemin) {
       return echecAuto(400, 'VIDEO_LOCALE_ABSENTE',
@@ -2170,12 +2207,52 @@ app.get('/api/social/video-map', async (req, res) => {
   }
 });
 
+const SIGNAL_REHEBERGER_RELEASES = 'à re-héberger via Releases (asset <slug>.mp4)';
+
+/**
+ * Watchdog — plus AUCUN hébergeur kappa/x0 : une URL morte avec MP4 local est
+ * signalée « local-non-heberge / à re-héberger via Releases », sans upload.
+ */
+function signalerVideoAReheberger({ cheminFichier, slug } = {}) {
+  const nom = path.basename(String(cheminFichier || '')) || 'fichier inconnu';
+  const err = new Error(
+    `URL morte : vidéo locale non hébergée (${slug || nom}) — ${SIGNAL_REHEBERGER_RELEASES}.`
+  );
+  err.code = 'VIDEO_A_REHEBERGER_RELEASES';
+  err.statut = 'local-non-heberge';
+  err.signal = SIGNAL_REHEBERGER_RELEASES;
+  throw err;
+}
+
+/** Transforme le résultat du watchdog : URL morte → local-non-heberge + signal. */
+function classerResultatsVideoWatch(resultat) {
+  const resultats = (resultat && Array.isArray(resultat.resultats) ? resultat.resultats : [])
+    .map((r) => {
+      if (!r) return r;
+      if (r.statut === 'a_remesier' || r.code === 'VIDEO_A_REHEBERGER_RELEASES') {
+        return {
+          ...r,
+          statut: 'local-non-heberge',
+          code: 'VIDEO_A_REHEBERGER_RELEASES',
+          signal: SIGNAL_REHEBERGER_RELEASES
+        };
+      }
+      return r;
+    });
+  return {
+    ...resultat,
+    resultats,
+    echecs: resultats.filter((r) => r.statut === 'echec').length,
+    aRemesier: resultats.filter((r) => r.statut === 'a_remesier').length,
+    localNonHeberges: resultats.filter((r) => r.statut === 'local-non-heberge').length
+  };
+}
+
 /**
  * GET|POST /api/social/video-watch — WATCHDOG des vidéos programmées.
- * Logique dans site-web/video-watch.js (testable avec fausses dépendances) :
- * journal dashboard + mediaType video + dueAt futur → HEAD URL → URL morte =
- * re-téléversement ../videos (carte SHA) + editPost(id, assets video).
- * GET accepte ?dryRun=1 (aucune mutation).
+ * Journal dashboard + mediaType video + dueAt futur → HEAD URL ;
+ * URL morte + MP4 local → statut `local-non-heberge` + signal Releases,
+ * SANS upload hôte ni editPost Buffer. GET accepte ?dryRun=1.
  */
 async function lancerVideoWatch(dryRun = false, { depuisCache = false } = {}) {
   const journal = lireJournalComplet();
@@ -2189,21 +2266,19 @@ async function lancerVideoWatch(dryRun = false, { depuisCache = false } = {}) {
     journaliser: journaliserMediaCheck,
     depuisCache
   });
-  const resultat = await executerVideoWatch({
+  const resultat = classerResultatsVideoWatch(await executerVideoWatch({
     journal,
     verifierUrl: (url) => {
       const etat = passage.etats.get(normaliserUrlMedia(url));
       return etat || { ok: null, url, code: 'MEDIA_CHECK_NON_VERIFIEE' };
     },
-    upload: ({ cheminFichier, slug }) => obtenirUrlVideoPublique({ cheminFichier, slug }),
-    editPost: ({ postId, videoUrl, thumbnailUrl, titreVideo }) =>
-      remesierPostMediaVideo({ postId, videoUrl, thumbnailUrl, titreVideo }),
+    upload: signalerVideoAReheberger,
     marquer: (postId, url, opts) => marquerJournalRemedie(postId, url, opts),
     journaliser: (entree) => journaliserIntegration(entree),
     cheminVideoLocale,
     slugVideoDepuisFichier,
     dryRun
-  });
+  }));
   return {
     ...resultat,
     // Traçabilité anti-throttle (rapport + tests) : 1 HEAD par URL distincte.
@@ -2779,7 +2854,7 @@ app.get('/api/social/buffer-queue', async (req, res) => {
     const index = indexerJournal(lireJournalComplet());
     for (const p of posts) {
       p.source = sourcePourPost(p, index);
-      // MICRO-13.2 — une URL vidéo kappa.lol/x0.at n'a pas d'extension .mp4 :
+      // MICRO-13.2 — une URL vidéo sans extension .mp4 :
       // le journal (postId → mediaType) fait foi, sinon un post vidéo serait
       // classé « image » et re-médié à tort par les actions bulk.
       const entree = p.postId ? index.parPostId.get(String(p.postId)) : null;
