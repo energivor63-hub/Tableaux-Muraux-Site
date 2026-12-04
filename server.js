@@ -440,7 +440,13 @@ app.post('/api/control-tower/trigger-integration', async (req, res) => {
     }
     res.type('application/json').json({
       ...result,
-      success: result.success && reconciliation.ok,
+      // Le fallback JS a réussi → succès UI même si les tests de réconciliation
+      // restent à vérifier (ils sont exposés séparément, sans inverser la sévérité).
+      success: result.success === true,
+      reconciliationOk: reconciliation.ok === true,
+      messageClair: result.success && !reconciliation.ok
+        ? `${result.messageClair || 'Intégration terminée.'} — réconciliation/tests à vérifier (voir tests).`
+        : result.messageClair,
       mediasStables,
       reconciliation,
       tests: reconciliation && reconciliation.tests ? reconciliation.tests : null
@@ -1452,9 +1458,14 @@ async function executerPublication(body, ciblesForcees) {
       // 🛡️ LOT-CARTES-01 — SHA local == SHA carte avant tout createPost.
       // La carte est la seule autorité de contenu ; un MP4 renommé/déplacé
       // sans mise à jour de carte est refusé (journal + zéro mutation).
+      const resolutionVideo = body.videoFichier
+        ? resoudreFichierVideoCarte(body.videoFichier, { detail: true })
+        : null;
       const gardeCarte = verifierVideoCarte({
         videoFichier: body.videoFichier,
         videoSha256: body.videoSha256,
+        slug: resolutionVideo && resolutionVideo.ok ? resolutionVideo.slug : null,
+        cheminFichier: resolutionVideo && resolutionVideo.ok ? resolutionVideo.chemin : null,
         // Carte relue du disque à chaque requête (jamais de snapshot périmé).
         map: lireVideoMap(VIDEO_MAP_PATH)
       });

@@ -1727,7 +1727,7 @@ export async function executeAutoIntegration() {
     backupFolder: backupResult.relativeFolder,
     champs,
     pythonOutput: pyResult.stdout,
-    statut: 'Intégration Réussie via Groq Vision & Moteur Python'
+    statut: 'Intégration Réussie via Groq Vision & moteur JavaScript (Python quarantiné, audit 24/09)'
   };
   appendToJournal(journalEntry);
 
@@ -1740,7 +1740,7 @@ export async function executeAutoIntegration() {
     targetImageRel: 'images/produit-1.jpg',
     backupFolder: backupResult.relativeFolder,
     pythonOutput: pyResult.stdout,
-    messageClair: `Le tableau « ${champs.nom} » (Catégorie : ${champs.categorie}, Matériau : ${champs.materiauRecommande}) est désormais n°1 du catalogue ! Le moteur Python a décalé les anciens tableaux sans aucune perte.`
+    messageClair: `Le tableau « ${champs.nom} » (Catégorie : ${champs.categorie}, Matériau : ${champs.materiauRecommande}) est désormais n°1 du catalogue ! Le moteur JavaScript a décalé les anciens tableaux sans aucune perte (Python quarantiné, audit 24/09).`
   };
 }
 // ═══════════════════════════════════════════════════════════════════════════
