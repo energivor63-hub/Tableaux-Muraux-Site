@@ -1976,28 +1976,56 @@ app.post('/api/social/retry-failed', async (req, res) => {
 });
 
 // GET /api/social/videos — inventaire des MP4 locaux (lecture dashboard).
-// Convention : videos/produit-N.mp4 (+ variante 9:16 videos/produit-N-reel.mp4).
-// Réponse : [{ produit, variante, fichier, urlLocale, tailleOctets }].
+// SOURCE = registre/video-map.json : le slug d'œuvre fait foi. Seules les
+// entrées carte dont le fichier existe réellement dans videos/ sont servies
+// (jamais un fichier non cartographié, jamais une entrée sans fichier disque).
+// Réponse : [{ slug, fichier, octets, statut, urlPublique, urlLocale, ... }].
 // Dossier absent → [] (garde sans crash). La DURÉE est lue côté dashboard
 // (métadonnées <video> sur l'URL locale) — aucun ffprobe côté serveur.
+/**
+ * Construit l'inventaire vidéo local DEPUIS la carte (slug = source de vérité).
+ * Une entrée sans fichier disque est ignorée ; un MP4 non cartographié n'est
+ * jamais listé (la liste ne scanne pas le dossier en aveugle).
+ * @param {object} map contenu de registre/video-map.json
+ * @param {string} videosDir dossier vidéos (injectable pour les tests)
+ * @returns {Array<{slug:string,fichier:string,produit:string|null,octets:number,
+ *   statut:string,urlPublique:string|null,urlLocale:string,tailleOctets:number,
+ *   variante:string}>}
+ */
+function construireVideosCarte(map, videosDir = VIDEOS_DIR) {
+  const videos = [];
+  for (const [cle, e] of Object.entries(map || {})) {
+    // `exclusions` est une métadonnée de carte, jamais une entrée vidéo.
+    if (cle === 'exclusions' || !e || typeof e !== 'object') continue;
+    const nom = path.basename(String(e.fichier || '').trim());
+    if (!nom || !/\.mp4$/i.test(nom)) continue;
+    const chemin = path.join(videosDir, nom);
+    if (!fs.existsSync(chemin) || !fs.statSync(chemin).isFile()) continue;
+    const octets = fs.statSync(chemin).size;
+    const m = nom.match(/^produit-(\d+)(-reel)?\.mp4$/i);
+    videos.push({
+      slug: String(e.slug || cle.split(':')[0]).trim(),
+      fichier: nom,
+      // Compatibilité : les anciens consommateurs lisent encore produit-N ;
+      // il est DÉRIVÉ du nom de fichier, jamais la source de la liste.
+      produit: m ? `produit-${Number(m[1])}` : null,
+      octets,
+      statut: e.statut || (e.urlPublique ? 'heberge' : 'local-non-heberge'),
+      urlPublique: e.urlPublique || null,
+      // Champs de compatibilité UI (lecture locale + vignette).
+      urlLocale: `/videos/${encodeURIComponent(nom)}`,
+      tailleOctets: octets,
+      variante: /-reel\.mp4$/i.test(nom) ? 'reel' : 'standard'
+    });
+  }
+  return videos.sort((a, b) =>
+    a.slug.localeCompare(b.slug) || a.fichier.localeCompare(b.fichier));
+}
+
 app.get('/api/social/videos', (req, res) => {
   try {
     if (!fs.existsSync(VIDEOS_DIR)) return res.json({ success: true, videos: [] });
-    const videos = fs.readdirSync(VIDEOS_DIR)
-      .filter((f) => /^produit-\d+(?:-reel)?\.mp4$/i.test(f))
-      .map((f) => {
-        const m = f.match(/^produit-(\d+)(-reel)?\.mp4$/i);
-        let tailleOctets = 0;
-        try { tailleOctets = fs.statSync(path.join(VIDEOS_DIR, f)).size; } catch (e) { tailleOctets = 0; }
-        return {
-          produit: `produit-${Number(m[1])}`,
-          variante: m[2] ? 'reel' : 'standard',
-          fichier: f,
-          urlLocale: `/videos/${encodeURIComponent(f)}`,
-          tailleOctets
-        };
-      })
-      .sort((a, b) => a.fichier.localeCompare(b.fichier));
+    const videos = construireVideosCarte(lireVideoMap(VIDEO_MAP_PATH), VIDEOS_DIR);
     res.json({ success: true, videos });
   } catch (err) {
     res.json({ success: false, error: err.message, videos: [] });
