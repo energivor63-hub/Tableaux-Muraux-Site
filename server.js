@@ -2034,7 +2034,6 @@ app.get('/api/social/videos', (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────
 // MICRO-13 — VIDÉO AUTOMATIQUE : hébergement public, carte SHA, watchdog
 // ─────────────────────────────────────────────────────────────────────────
-const MOTIF_FICHIER_VIDEO = /^produit-\d+(?:-reel)?\.mp4$/i;
 // Nom de fichier vidéo sûr : slug kebab-case (ou produit-N/-reel) + .mp4.
 const MOTIF_NOM_VIDEO_CARTE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/i;
 
@@ -2047,12 +2046,23 @@ const MOTIF_NOM_VIDEO_CARTE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/i;
  *     basename de `entree.fichier` ; une seule entrée canonique exigée ;
  *   - le chemin final est reconstruit depuis le nom de la CARTE + videos/,
  *     jamais depuis la chaîne client, et le fichier doit exister sur disque.
- * @returns {{chemin:string, nom:string, slug:string}|null}
+ * @param {string} fichier
+ * @param {{detail?:boolean}} [options] detail=true → {ok,code,message,...}
+ * @returns {{chemin:string, nom:string, slug:string}|{ok:boolean, code:string|null,
+ *   message:string, chemin:string|null, nom:string|null, slug:string|null}|null}
  */
-function resoudreFichierVideoCarte(fichier) {
+function resoudreFichierVideoCarte(fichier, { detail = false } = {}) {
+  const echec = (code, message) => detail
+    ? { ok: false, code, message, chemin: null, nom: null, slug: null }
+    : null;
   const brut = String(fichier || '').trim();
-  if (!brut || brut !== path.basename(brut) || /[\\/]/.test(brut) || brut.includes('..')) return null;
-  if (!MOTIF_NOM_VIDEO_CARTE.test(brut)) return null;
+  if (!brut) return echec('VIDEO_FICHIER_MANQUANT', 'Fichier vidéo local manquant (videoFichier).');
+  if (brut !== path.basename(brut) || /[\\/]/.test(brut) || brut.includes('..')) {
+    return echec('VIDEO_CHEMIN_REFUSE', 'Chemin de fichier vidéo refusé : un basename .mp4 est attendu (aucun /, \\ ou ..).');
+  }
+  if (!MOTIF_NOM_VIDEO_CARTE.test(brut)) {
+    return echec('VIDEO_NOM_INVALIDE', 'Nom de fichier vidéo invalide : slug kebab-case ou produit-N + .mp4 attendu.');
+  }
 
   const nomDemande = brut.toLowerCase();
   const slugDemande = nomDemande.replace(/\.mp4$/i, '');
@@ -2067,12 +2077,24 @@ function resoudreFichierVideoCarte(fichier) {
     if (slugCarte !== slugDemande && nomCarte.toLowerCase() !== nomDemande) continue;
     candidats.set(`${slugCarte}::${nomCarte.toLowerCase()}`, { slug: slugCarte, nom: nomCarte });
   }
-  if (candidats.size !== 1) return null;
+  if (candidats.size === 0) {
+    return echec('VIDEO_MAP_ABSENTE',
+      `Fichier « ${brut} » non cartographié : aucune entrée dans registre/video-map.json.`);
+  }
+  if (candidats.size > 1) {
+    return echec('VIDEO_MAP_AMBIGUE',
+      `Fichier « ${brut} » : plusieurs entrées carte ambiguës (slug/basename).`);
+  }
 
   const { slug, nom } = [...candidats.values()][0];
   const chemin = path.join(VIDEOS_DIR, nom);
-  if (!fs.existsSync(chemin) || !fs.statSync(chemin).isFile()) return null;
-  return { chemin, nom, slug };
+  if (!fs.existsSync(chemin) || !fs.statSync(chemin).isFile()) {
+    return echec('VIDEO_FICHIER_ABSENT',
+      `Entrée carte « ${slug} » pointe « ${nom} », mais le fichier est absent de videos/.`);
+  }
+  return detail
+    ? { ok: true, code: null, message: '', chemin, nom, slug }
+    : { chemin, nom, slug };
 }
 
 /** Résout un fichier vidéo local via la carte (aucun chemin client accepté). */
@@ -2081,10 +2103,39 @@ function cheminVideoLocale(fichier) {
   return resolution ? resolution.chemin : null;
 }
 
-/** Identifie le slug vidéo : produit-N (+ -reel) — jamais le nom du produit. */
+/** Slug vidéo = entrée de CARTE (source unique B1) ; plus de dérivation fichier. */
 function slugVideoDepuisFichier(fichier) {
-  const nom = path.basename(String(fichier || '').trim()).replace(/\.mp4$/i, '');
-  return MOTIF_FICHIER_VIDEO.test(path.basename(String(fichier || '').trim())) ? nom : null;
+  const resolution = resoudreFichierVideoCarte(fichier);
+  return resolution ? resolution.slug : null;
+}
+
+/**
+ * Correspondance garde schedule : l'entrée carte doit désigner l'œuvre
+ * courante (slug catalogue). Retourne `null` si acceptée, sinon un refus
+ * typé (message distinct : non cartographié / autre œuvre / traversal / absent).
+ */
+function verifierCorrespondanceVideoOeuvre(resolution, slugOeuvreCourante, produitNom = '') {
+  if (!resolution) {
+    return { ok: false, code: 'VIDEO_FICHIER_MANQUANT', message: 'Vidéo refusée : fichier vidéo local manquant (videoFichier).' };
+  }
+  if (resolution.ok === false) return resolution;
+  const slugCourant = String(slugOeuvreCourante || '').trim().toLowerCase();
+  if (!slugCourant) {
+    return {
+      ok: false,
+      code: 'VIDEO_OEUVRE_INCONNUE',
+      message: `Vidéo refusée : œuvre courante « ${produitNom || 'inconnue'} » sans slug catalogue — correspondance carte impossible.`
+    };
+  }
+  const slugCarte = String(resolution.slug || '').trim().toLowerCase();
+  if (slugCarte !== slugCourant) {
+    return {
+      ok: false,
+      code: 'VIDEO_SLUG_AUTRE_OEUVRE',
+      message: `Vidéo refusée : « ${resolution.nom} » est cartographié sous le slug « ${slugCarte} », pas l'œuvre courante « ${slugCourant} ».`
+    };
+  }
+  return null;
 }
 
 /**
@@ -2523,10 +2574,39 @@ app.post('/api/social/schedule', async (req, res) => {
         });
       }
       // 🛡️ LOT-CARTES-01 — SHA local == SHA carte avant createPost programmé.
+      // 🛡️ B2 — UN SEUL RÉSOLVEUR : la garde schedule résout via video-map
+      // (slug = entrée carte) et vérifie la correspondance avec l'œuvre courante.
+      const resolutionVideo = videoFichier
+        ? resoudreFichierVideoCarte(videoFichier, { detail: true })
+        : null;
+      const refusCorrespondance = verifierCorrespondanceVideoOeuvre(
+        resolutionVideo, fiche && fiche.slug, produitNomFinal
+      );
+      if (refusCorrespondance) {
+        journaliserIntegration({
+          type: 'video-map-sha', integrateur: 'local', reseau: platform,
+          produit: produitId || 'inconnu', produitNom: produitNomFinal,
+          statut: 'echec', code: refusCorrespondance.code,
+          message: refusCorrespondance.message,
+          mediaType, videoFichier: videoFichier || undefined,
+          videoSha256: videoSha256 || undefined,
+          videoUrl: videoUrlDemande || undefined
+        });
+        return res.json({
+          success: false,
+          code: refusCorrespondance.code,
+          error: refusCorrespondance.message,
+          message: refusCorrespondance.message,
+          gardeCarte: refusCorrespondance,
+          dueAt: scheduledAtIso,
+          dueAtAffichage
+        });
+      }
       const gardeCarte = verifierVideoCarte({
         videoFichier,
         videoSha256,
-        slug: videoFichier ? slugVideoDepuisFichier(videoFichier) : null,
+        slug: resolutionVideo.slug,
+        cheminFichier: resolutionVideo.chemin,
         map: lireVideoMap(VIDEO_MAP_PATH)
       });
       if (!gardeCarte.ok) {
