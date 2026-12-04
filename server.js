@@ -41,11 +41,11 @@ import {
   obtenirUrlVideoPublique,
   verifierUrlVideo,
   lireVideoMap,
-  sha256Fichier,
-  VIDEO_MAP_PATH,
-  FOURNISSEURS_VIDEO,
-  ErreurHebergementVideo
+  VIDEO_MAP_PATH
 } from '../registre/hebergeur_videos.mjs';
+// 🚀 REHOST-AUTO — voie « sans URL » : upload GitHub Releases (tag auto).
+// kappa.lol / x0.at restent hors circuit de la voie auto (morts/rejetés Buffer).
+import { uploadAsset } from '../registre/hebergeur_releases.mjs';
 // 🕰️ MICRO-13.3 — référence UNIQUE heure murale Casablanca → UTC (Intl, TZ
 // indépendant du poste). Toute programmation passe par normaliserDueAt :
 // jamais de « new Date(heureMurale).toISOString() » ni de « Z » accolé.
@@ -2024,67 +2024,94 @@ function slugVideoDepuisFichier(fichier) {
 }
 
 /**
- * POST /api/social/video-upload
- * Body : { fichier: "produit-12.mp4", produitId?: "produit-12" }
- * → téléverse (ou réutilise via video-map) et renvoie l'URL publique + SHA.
- * Échec explicite : { success:false, code, error, repli:'méthode manuelle Buffer Web' }.
+ * Résout le slug de CARTE d'un fichier sélectionné : d'abord par nom de
+ * fichier (entrée.fichier), sinon par slug produit-N. Les entrées de carte
+ * portent le slug d'œuvre ; le nom local peut être produit-N.mp4.
+ * @returns {{slug:string|null, ambigu:boolean, slugs?:string[]}}
+ */
+function resoudreSlugCarteVideo(map, fichier) {
+  const base = path.basename(String(fichier || '').trim()).toLowerCase();
+  const slugFichier = slugVideoDepuisFichier(fichier);
+  const candidats = Object.entries(map || {}).filter(([, e]) => e && (
+    (base && path.basename(String(e.fichier || '')).toLowerCase() === base)
+    || (slugFichier && String(e.slug || '').toLowerCase() === slugFichier)
+  ));
+  const slugs = [...new Set(candidats.map(([cle, e]) =>
+    String(e.slug || cle.split(':')[0]).toLowerCase()))];
+  if (slugs.length === 1) return { slug: slugs[0], ambigu: false };
+  if (slugs.length > 1) return { slug: null, ambigu: true, slugs };
+  return { slug: slugFichier, ambigu: false };
+}
+
+/**
+ * POST /api/social/video-upload — REHOST-AUTO (voie « sans URL »).
+ * Body : { fichier: "produit-12.mp4", slug?: "slug-œuvre", produitId? }
+ * → uploadAsset(slug, fichier) sur GitHub Releases (tag `auto`) et renvoie
+ *   { url, sha, reuse } ; la carte passe urlPublique = Releases (archive → miroir).
+ * Échec → HTTP 4xx : « voie auto indisponible, collez une URL ».
+ * JAMAIS kappa.lol / x0.at sur cette voie.
  */
 app.post('/api/social/video-upload', async (req, res) => {
+  const corps = req.body || {};
+  const echecAuto = (status, code, detail, details) => res.status(status).json({
+    success: false,
+    code,
+    error: 'Voie auto indisponible, collez une URL publique dans le champ URL.',
+    detail,
+    details,
+    repli: 'collez une URL publique (Archive.org ou GitHub Releases) dans le champ URL'
+  });
   try {
-    const body = req.body || {};
-    const fichier = path.basename(String(body.fichier || '').trim());
+    const fichier = path.basename(String(corps.fichier || '').trim());
     const chemin = cheminVideoLocale(fichier);
     if (!chemin) {
-      return res.json({
-        success: false,
-        code: 'VIDEO_LOCALE_ABSENTE',
-        error: `MP4 local introuvable ou nom invalide : « ${fichier || '(vide)'} » (attendu produit-N.mp4). Aucune programmation effectuée.`,
-        repli: 'méthode manuelle Buffer Web'
-      });
+      return echecAuto(400, 'VIDEO_LOCALE_ABSENTE',
+        `MP4 local introuvable ou nom invalide : « ${fichier || '(vide)'} » (attendu produit-N.mp4 ou slug d'œuvre).`);
     }
-    const slug = slugVideoDepuisFichier(fichier);
-    // MICRO-13.2 — « Ré-héberger (x0.at) puis retenter » : fournisseur forcé
-    // + re-téléversement (la carte peut contenir une URL kappa.lol morte).
-    const fournisseurDemande = String(body.fournisseur || '').trim().toLowerCase();
-    const forcerTeleversement = body.forcer === true || body.forcerTeleversement === true;
-    const fournisseurs = fournisseurDemande
-      ? FOURNISSEURS_VIDEO.filter((f) => String(f.nom).toLowerCase() === fournisseurDemande)
-      : FOURNISSEURS_VIDEO;
-    if (fournisseurDemande && !fournisseurs.length) {
-      return res.json({
-        success: false,
-        code: 'VIDEO_FOURNISSEUR_INCONNU',
-        error: `Fournisseur vidéo inconnu : « ${fournisseurDemande} » (attendu kappa.lol ou x0.at).`,
-        repli: 'méthode manuelle Buffer Web'
-      });
+    const map = lireVideoMap(VIDEO_MAP_PATH);
+    const slugDemande = String(corps.slug || '').trim().toLowerCase();
+    const resolution = resoudreSlugCarteVideo(map, fichier);
+    const slug = /^(?:produit-\d+(?:-reel)?|[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(slugDemande)
+      ? slugDemande
+      : resolution.slug;
+    if (!slug) {
+      return echecAuto(409, 'VIDEO_MAP_AMBIGUE',
+        `Plusieurs entrées video-map correspondent au fichier « ${fichier} » — précisez le slug.`,
+        { candidats: resolution.slugs });
     }
-    const resultat = await obtenirUrlVideoPublique({
-      cheminFichier: chemin,
-      slug,
-      fournisseurs,
-      forcerTeleversement
-    });
+    const resultat = await uploadAsset(slug, chemin);
     const preControle = precontroleVideoLocal(fichier, {
-      reseaux: reseauxDepuisRequete(body.reseaux),
-      videoType: body.videoType === 'reel' ? 'reel' : 'post'
+      reseaux: reseauxDepuisRequete(corps.reseaux),
+      videoType: corps.videoType === 'reel' ? 'reel' : 'post'
     });
-    res.json({
+    return res.json({
       success: true,
       fichier,
-      produit: body.produitId || slug.replace(/-reel$/i, ''),
+      produit: corps.produitId || String(slug).replace(/-reel$/i, ''),
+      slug,
       variante: /-reel\.mp4$/i.test(fichier) ? 'reel' : 'standard',
+      url: resultat.url,
+      sha: resultat.sha,
+      reuse: resultat.reuse,
+      // Alias de transition (dashboard/anciens appels) : url/sha/reuse font foi.
+      urlPublique: resultat.url,
+      sha256: resultat.sha,
+      octets: resultat.octets,
+      fournisseur: resultat.fournisseur,
+      release: resultat.release,
+      miroir: resultat.miroir,
       preControle,
-      avertissements: preControle.avertissements || [],
-      ...resultat
+      avertissements: preControle.avertissements || []
     });
   } catch (err) {
-    res.json({
-      success: false,
-      code: (err && err.code) || 'VIDEO_UPLOAD_ECHEC',
-      error: err.message || 'Téléversement vidéo impossible',
-      details: err && err.details ? err.details : undefined,
-      repli: 'méthode manuelle Buffer Web'
-    });
+    const code = (err && err.code) || 'RELEASES_ECHEC';
+    const status = code === 'VIDEO_LOCALE_ABSENTE' ? 400
+      : code === 'GITHUB_TOKEN_ABSENT' ? 424
+        : code === 'GITHUB_AUTH_REFUSEE' ? 424
+          : 422;
+    return echecAuto(status, code,
+      (err && err.message) || 'Téléversement GitHub Releases impossible.',
+      err && err.details ? err.details : undefined);
   }
 });
 
