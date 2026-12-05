@@ -440,12 +440,12 @@ app.post('/api/control-tower/trigger-integration', async (req, res) => {
     }
     res.type('application/json').json({
       ...result,
-      // Le fallback JS a réussi → succès UI même si les tests de réconciliation
-      // restent à vérifier (ils sont exposés séparément, sans inverser la sévérité).
-      success: result.success === true,
+      // ATOMIQUE : si un registre (TSV/ancres/file/pricing/stables/vidéo)
+      // n'est pas aligné, l'insertion est marquée NON réconciliée → toast rouge vrai.
+      success: result.success === true && reconciliation.ok === true,
       reconciliationOk: reconciliation.ok === true,
       messageClair: result.success && !reconciliation.ok
-        ? `${result.messageClair || 'Intégration terminée.'} — réconciliation/tests à vérifier (voir tests).`
+        ? `Insertion effectuée mais réconciliation incomplète — registres non alignés (${reconciliation.error || 'tests rouges'}). Aucun commit automatique.`
         : result.messageClair,
       mediasStables,
       reconciliation,
