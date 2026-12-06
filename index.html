@@ -441,6 +441,30 @@
             backdrop-filter: blur(10px);
         }
 
+        /* CTA WhatsApp mobile — barre sticky above-fold (≤ 768 px uniquement).
+           Desktop : display:none. Mobile : ancrée en bas de viewport, donc
+           visible sans défilement, href canonique wa.me/212648620364.
+           (Déclarée AVANT la media query pour que display:flex l'emporte.) */
+        .wa-mobile-bar {
+            display: none;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 998;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.9rem 1rem calc(0.9rem + env(safe-area-inset-bottom));
+            background: var(--whatsapp);
+            color: #fff;
+            font-weight: 700;
+            font-size: 1rem;
+            text-align: center;
+            text-decoration: none;
+            box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.18);
+        }
+
         /* Responsive */
         @media (max-width: 768px) {
             .nav-links { display: none; flex-direction: column; position: absolute; top: 100%; left: 0; right: 0; background: white; padding: 1rem; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
@@ -451,6 +475,11 @@
             .section-header h2 { font-size: 2rem; }
             .footer-grid { grid-template-columns: 1fr; gap: 2rem; }
             .floating-badge { display: none; }
+            /* CTA WhatsApp : barre sticky visible above-fold sur mobile ;
+               le bouton flottant remonte pour ne pas être recouvert. */
+            .wa-mobile-bar { display: flex; }
+            .whatsapp-float { bottom: 84px; }
+            body { padding-bottom: 76px; }
         }
 
         /* ═══════════════════════════════════════════════════════════════
@@ -760,6 +789,9 @@
             </div>
         </div>
     </footer>
+
+    <!-- CTA WhatsApp mobile above-fold (barre sticky ≤ 768 px, href canonique + texte prérempli) -->
+    <a href="https://wa.me/212648620364?text=%F0%9F%8C%90%20%5BSITE%20WEB%5D%20Bonjour%20!%20Je%20veux%20commander%20un%20tableau" class="wa-mobile-bar" id="wa-mobile-cta" target="_blank" rel="noopener" aria-label="Commander sur WhatsApp">💬 Commander sur WhatsApp</a>
 
     <!-- Bouton WhatsApp flottant (vrai logo officiel SVG) -->
     <a href="#" class="whatsapp-float" id="whatsapp-float" title="Contactez-nous sur WhatsApp">

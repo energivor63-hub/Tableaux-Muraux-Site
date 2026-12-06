@@ -12,7 +12,14 @@
  *   whatsapp_click { slug, montant }                    CTA WhatsApp
  *
  * UTM lus depuis l'URL (utm_source, utm_medium, utm_campaign, utm_content)
- * et joints à chaque événement quand ils sont présents.
+ * et joints à chaque événement quand ils sont présents. utm_source est
+ * normalisé en minuscules (facebook / instagram / pinterest).
+ *
+ * TRAFIC AGENT (lot H) : si le User-Agent annonce un agent IA / crawler
+ * (m365copilotapp, Copilot, ClaudeBot, ChatGPT-User, Google-Extended, CCBot),
+ * le paramètre traffic_type=agent est joint à TOUS les événements (gtag ET
+ * fbq). Aucune émission n'est bloquée : le filtrage se fait côté GA4.
+ * UA humain (ou absent) : le paramètre n'est pas émis.
  *
  * Chargement DIRECT, sans CMP (décision opérateur) : aucune bannière, aucun
  * blocage, aucune condition de consentement. Ce fichier n'ouvre AUCUNE
@@ -27,6 +34,8 @@
     var PIXEL_ID = '4010403609112081';
     var CLES_UTM = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
     var MAX_JOURNAL = 100;
+    /** Fragments de User-Agent qui désignent un agent IA / crawler. */
+    var UA_AGENTS = ['m365copilotapp', 'copilot', 'claudebot', 'chatgpt-user', 'google-extended', 'ccbot'];
 
     /** UTM réellement présents dans la requête (clé absente si valeur vide). */
     function lireUtm(recherche) {
@@ -40,9 +49,25 @@
         }
         CLES_UTM.forEach(function (cle) {
             var valeur = params.get(cle);
-            if (valeur) utm[cle] = String(valeur).trim();
+            if (!valeur) return;
+            valeur = String(valeur).trim();
+            if (!valeur) return;
+            // Casse normalisée à la source : « Instagram » et « instagram »
+            // comptent comme le même réseau dans GA4.
+            if (cle === 'utm_source') valeur = valeur.toLowerCase();
+            utm[cle] = valeur;
         });
         return utm;
+    }
+
+    /** 'agent' si l'UA est celui d'un agent IA / crawler, sinon null. */
+    function lireTrafficType(ua) {
+        var texte = String(ua || '').toLowerCase();
+        if (!texte) return null;
+        for (var i = 0; i < UA_AGENTS.length; i++) {
+            if (texte.indexOf(UA_AGENTS[i]) !== -1) return 'agent';
+        }
+        return null;
     }
 
     /** Montant numérique en MAD, ou null (jamais NaN dans la charge utile). */
@@ -53,6 +78,7 @@
     }
 
     var utm = lireUtm(global.location && global.location.search);
+    var trafficType = lireTrafficType(global.navigator && global.navigator.userAgent);
     var journal = [];
     var dejaVus = Object.create(null);
 
@@ -65,6 +91,9 @@
             charge[cle] = valeur;
         });
         Object.keys(utm).forEach(function (cle) { charge[cle] = utm[cle]; });
+        // Marqueur agent : ajouté APRÈS les UTM, jamais écrasé par un paramètre
+        // d'événement. Aucune émission n'est filtrée ici (filtrage côté GA4).
+        if (trafficType) charge.traffic_type = trafficType;
 
         journal.push({ nom: nom, params: charge });
         if (journal.length > MAX_JOURNAL) journal.shift();
@@ -85,6 +114,9 @@
 
         /** UTM lus au chargement de la page (copie). */
         utm: function () { return Object.assign({}, utm); },
+
+        /** 'agent' si l'UA est un agent IA / crawler, sinon null. */
+        trafficType: function () { return trafficType; },
 
         /** Journal local des événements (diagnostic / tests). */
         journal: function () { return journal.slice(); },
