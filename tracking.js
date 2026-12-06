@@ -17,7 +17,7 @@
  *
  * TRAFIC AGENT (lot H) : si le User-Agent annonce un agent IA / crawler
  * (m365copilotapp, Copilot, ClaudeBot, ChatGPT-User, Google-Extended, CCBot),
- * le paramètre traffic_type=agent est joint à TOUS les événements (gtag ET
+ * le paramètre visitor_type=agent est joint à TOUS les événements (gtag ET
  * fbq). Aucune émission n'est bloquée : le filtrage se fait côté GA4.
  * UA humain (ou absent) : le paramètre n'est pas émis.
  *
@@ -61,7 +61,7 @@
     }
 
     /** 'agent' si l'UA est celui d'un agent IA / crawler, sinon null. */
-    function lireTrafficType(ua) {
+    function lireVisitorType(ua) {
         var texte = String(ua || '').toLowerCase();
         if (!texte) return null;
         for (var i = 0; i < UA_AGENTS.length; i++) {
@@ -78,7 +78,7 @@
     }
 
     var utm = lireUtm(global.location && global.location.search);
-    var trafficType = lireTrafficType(global.navigator && global.navigator.userAgent);
+    var visitorType = lireVisitorType(global.navigator && global.navigator.userAgent);
     var journal = [];
     var dejaVus = Object.create(null);
 
@@ -91,13 +91,13 @@
      * fbq n'est pas touché : le pixel reste inchangé.
      */
     function poserMarqueurAgent() {
-        if (!trafficType) return;
+        if (!visitorType) return;
         try {
             if (typeof global.gtag !== 'function') {
                 global.dataLayer = global.dataLayer || [];
                 global.gtag = function () { global.dataLayer.push(arguments); };
             }
-            global.gtag('set', { traffic_type: trafficType });
+            global.gtag('set', { visitor_type: visitorType });
         } catch (err) { /* mesure muette */ }
     }
     poserMarqueurAgent();
@@ -113,7 +113,7 @@
         Object.keys(utm).forEach(function (cle) { charge[cle] = utm[cle]; });
         // Marqueur agent : ajouté APRÈS les UTM, jamais écrasé par un paramètre
         // d'événement. Aucune émission n'est filtrée ici (filtrage côté GA4).
-        if (trafficType) charge.traffic_type = trafficType;
+        if (visitorType) charge.visitor_type = visitorType;
 
         journal.push({ nom: nom, params: charge });
         if (journal.length > MAX_JOURNAL) journal.shift();
@@ -136,7 +136,7 @@
         utm: function () { return Object.assign({}, utm); },
 
         /** 'agent' si l'UA est un agent IA / crawler, sinon null. */
-        trafficType: function () { return trafficType; },
+        visitorType: function () { return visitorType; },
 
         /** Journal local des événements (diagnostic / tests). */
         journal: function () { return journal.slice(); },
