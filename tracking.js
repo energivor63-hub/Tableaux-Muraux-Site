@@ -82,6 +82,26 @@
     var journal = [];
     var dejaVus = Object.create(null);
 
+    /**
+     * UA agent : le marqueur doit couvrir TOUS les hits gtag, page_view
+     * compris. tracking.js est chargé dans <head> AVANT le bootstrap GA4 :
+     * gtag('set') est donc poussé avant gtag('config'), c'est-à-dire avant
+     * l'envoi du page_view automatique. Si gtag n'existe pas encore, on
+     * installe le relais dataLayer standard que le bootstrap réutilise.
+     * fbq n'est pas touché : le pixel reste inchangé.
+     */
+    function poserMarqueurAgent() {
+        if (!trafficType) return;
+        try {
+            if (typeof global.gtag !== 'function') {
+                global.dataLayer = global.dataLayer || [];
+                global.gtag = function () { global.dataLayer.push(arguments); };
+            }
+            global.gtag('set', { traffic_type: trafficType });
+        } catch (err) { /* mesure muette */ }
+    }
+    poserMarqueurAgent();
+
     /** Émet un événement sur les deux plateformes ; rend la charge utile. */
     function envoyer(nom, params) {
         var charge = {};

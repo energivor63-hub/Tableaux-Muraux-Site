@@ -13,6 +13,9 @@
          mesure directe, sans CMP (décision opérateur).
          ═══════════════════════════════════════════════════════════════ -->
     <script id="ga4-chargeur" async src="https://www.googletagmanager.com/gtag/js?id=G-BP8100DQ8B"></script>
+    <!-- Mesure : chargé AVANT le bootstrap pour que gtag('set') (tag agent)
+         précède gtag('config'), donc le page_view automatique. -->
+    <script src="tracking.js"></script>
     <script id="ga4-bootstrap">
         window.dataLayer = window.dataLayer || [];
         function gtag() { dataLayer.push(arguments); }
@@ -163,8 +166,6 @@
         </div>
     </footer>
 
-    <!-- Mesure : lecture des UTM + émission whatsapp_click / select_item -->
-    <script src="tracking.js"></script>
     <script src="contenu.js"></script>
     <script src="tarifs-loader.js"></script>
     <script src="prix.js"></script>
