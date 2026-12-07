@@ -42,6 +42,9 @@ import {
   lireVideoMap,
   VIDEO_MAP_PATH
 } from '../registre/hebergeur_videos.mjs';
+// 🎬 VIDEO-ADOPT-AUTO — adoption automatique des MP4 locaux slug-nommés :
+// carte complétée AVANT listing (aucun renommage, aucun upload, idempotent).
+import { adopterVideosLocales, testsAdoptionRapides } from '../registre/adopter_videos.mjs';
 // 🚀 REHOST-AUTO — voie « sans URL » : upload GitHub Releases (tag auto).
 // Les anciens hébergeurs morts restent hors circuit de la voie auto.
 import { uploadAsset } from '../registre/hebergeur_releases.mjs';
@@ -2002,6 +2005,37 @@ app.post('/api/social/retry-failed', async (req, res) => {
  *   statut:string,urlPublique:string|null,urlLocale:string,tailleOctets:number,
  *   variante:string}>}
  */
+/**
+ * VIDEO-ADOPT-AUTO — adoption des MP4 locaux, appelable au boot, à chaque
+ * tick du watchdog et AVANT chaque listing /api/social/videos. Idempotent :
+ * aucun MP4 nouveau ⇒ aucune écriture. Le commit auto LOCAL est réservé aux
+ * instances de service (jamais une instance de test PORT surchargé) et peut
+ * être coupé par ADOPTION_COMMIT=0 ; le push reste l'ordre opérateur.
+ */
+const ADOPTION_COMMIT_AUTO = process.env.ADOPTION_COMMIT !== '0' && !process.env.PORT;
+
+function adopterVideosAuto() {
+  try {
+    const resultat = adopterVideosLocales({
+      videosDir: VIDEOS_DIR,
+      commitAuto: ADOPTION_COMMIT_AUTO,
+      executerTests: () => testsAdoptionRapides()
+    });
+    if (resultat.modifie) {
+      const liste = resultat.ajoutes.map((e) => e.slug).join(', ');
+      const commitOk = resultat.commit && resultat.commit.ok === true;
+      console.log(`[adoption] carte vidéo : ${resultat.ajoutes.length} entrée(s) ${liste} (local-non-heberge)${commitOk ? ' + commit local' : ''}.`);
+    }
+    for (const signal of resultat.signaux || []) {
+      console.warn(`[adoption] ${signal.code} — ${signal.message}`);
+    }
+    return resultat;
+  } catch (e) {
+    console.warn(`[adoption] échec : ${e.message}`);
+    return { ok: false, erreur: e.message, modifie: false, ajoutes: [] };
+  }
+}
+
 function construireVideosCarte(map, videosDir = VIDEOS_DIR) {
   const videos = [];
   for (const [cle, e] of Object.entries(map || {})) {
@@ -2034,6 +2068,9 @@ function construireVideosCarte(map, videosDir = VIDEOS_DIR) {
 
 app.get('/api/social/videos', (req, res) => {
   try {
+    // VIDEO-ADOPT-AUTO — un MP4 déposé dans videos/ est cartographié AVANT
+    // le listing : le dashboard le voit au F5, sans harness ni relance.
+    adopterVideosAuto();
     if (!fs.existsSync(VIDEOS_DIR)) return res.json({ success: true, videos: [] });
     const videos = construireVideosCarte(lireVideoMap(VIDEO_MAP_PATH), VIDEOS_DIR);
     res.json({ success: true, videos });
@@ -3370,7 +3407,9 @@ app.get('/tour', (req, res) => {
 // Convention : videos/produit-N.mp4 (+ variante 9:16 videos/produit-N-reel.mp4).
 // GARDE : dossier racine absent → route inactive SANS crash (pas de statique
 // vers un dossier inexistant, aucun envoi impacté).
-const VIDEOS_DIR = path.join(ROOT_DIR, 'videos');
+const VIDEOS_DIR = process.env.VIDEOS_DIR
+  ? path.resolve(process.env.VIDEOS_DIR)
+  : path.join(ROOT_DIR, 'videos');
 if (fs.existsSync(VIDEOS_DIR)) {
   app.use('/videos', express.static(VIDEOS_DIR, { index: false }));
   console.log(`[videos] lecture locale active : ${VIDEOS_DIR} → http://localhost:${PORT}/videos/produit-N.mp4`);
@@ -3411,6 +3450,8 @@ app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   console.log(`?? FICHIER .ENV     : ${ROOT_ENV_FILE} (${hasApiKeyConfigured() ? 'CONFIGUR?E ?' : 'NON D?FINIE ? (Ajoutez GROQ_API_KEY dans .env)'})`);
   console.log(`?? SCRIPT PYTHON    : ${PYTHON_SCRIPT} (${fs.existsSync(PYTHON_SCRIPT) ? 'TROUV? ?' : 'NON TROUV? ?'})`);
   console.log(`================================================================\n`);
+  // VIDEO-ADOPT-AUTO — 1er passage au boot (avant le polling watchdog).
+  adopterVideosAuto();
   demarrerPollingVideoWatch();
 });
 
@@ -3438,6 +3479,8 @@ function demarrerPollingVideoWatch() {
     if (enCours) return;
     enCours = true;
     try {
+      // VIDEO-ADOPT-AUTO — chaque tick adopte les nouveaux MP4 locaux.
+      adopterVideosAuto();
       await lancerVideoWatch(true);
     } catch (e) {
       console.warn(`[media-check] passage watchdog en échec : ${e.message}`);
