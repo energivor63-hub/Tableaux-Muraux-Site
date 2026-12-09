@@ -18,6 +18,8 @@ import {
 } from '../registre/formules_tarifs.mjs';
 // 📚 Listes runtime : montages autorisés dérivés de contenu.js (zéro liste en dur).
 import { analyserCatalogue } from './catalogue-meta-runtime.mjs';
+// ♻️ Remap d'insertion : ordre DESCENDANT (queue → tête), testé par le banc.
+import { decalerImagesInsert } from './insertion-remap.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1332,21 +1334,6 @@ export function executeNodeShiftAndInsert(fichePath = FICHE_TXT) {
     fs.mkdirSync(IMAGES_DIR, { recursive: true });
   }
 
-  // Trouver tous les fichiers produit-N.ext avec N >= 1
-  const pattern = /^produit-(\d+)\.([a-zA-Z0-9]+)$/;
-  const productFiles = [];
-  for (const fname of fs.readdirSync(IMAGES_DIR)) {
-    const m = fname.match(pattern);
-    if (m) {
-      const num = parseInt(m[1], 10);
-      if (num >= 1) {
-        productFiles.push({ num, fname, ext: m[2] });
-      }
-    }
-  }
-
-  productFiles.sort((a, b) => b.num - a.num);
-
   // Backup prealable obligatoire (mission 26/09) : contenu.js avant toute ecriture.
   const backupDir = backupContenuAvantInsert('pre-insert');
   const renommages = []; // { from, to } — ordre descendant, rollback en sens inverse
@@ -1357,14 +1344,13 @@ export function executeNodeShiftAndInsert(fichePath = FICHE_TXT) {
   let shiftedVideosCount = 0;
   const videoRenommages = []; // { from, to } absolus — rollback en sens inverse
   try {
-  for (const item of productFiles) {
-    const oldPath = path.join(IMAGES_DIR, item.fname);
-    const newFname = `produit-${item.num + 1}.${item.ext}`;
-    const newPath = path.join(IMAGES_DIR, newFname);
-    fs.renameSync(oldPath, newPath);
-    renommages.push({ from: oldPath, to: newPath });
-    shiftedCount++;
+  // Décalage des images : ordre DESCENDANT garanti par insertion-remap.js
+  // (queue → tête) — jamais produit-0, aucune cible écrasée, zéro doublon.
+  const resImages = decalerImagesInsert(IMAGES_DIR);
+  for (const m of resImages.moves) {
+    renommages.push({ from: m.from, to: m.to });
   }
+  shiftedCount = resImages.shifted;
 
   // 🎬 Cause racine (mission vidéos 10/2026) : les vidéos suivent le même
   // décalage que les images. Dossier absent/vide → no-op. Échec → throw
