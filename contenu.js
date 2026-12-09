@@ -291,12 +291,12 @@ const CONTENU_SITE = {
       badge: "Nouveau",
       materiauRecommande: "bâche premium",
       montageRecommande: "Toile Tendue",
-      orientation: "portrait",
+      orientation: "paysage",
       panneaux: 1,
       triptyque: false,
       metaIncertaine: false,
-      couleurs: ["Doré","Terracotta","Beige","Noir"],
-      ambiance: "Chaleureuse, sophistiquée et lumineuse"
+      couleurs: ["Doré", "Terracotta", "Beige", "Noir"],
+      ambiance: "Chaleureuse, sophistiquée et lumineuse",
     },
     {
       nom: "Épanouissement Doré",
