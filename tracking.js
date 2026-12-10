@@ -60,12 +60,13 @@
         return utm;
     }
 
-    /** 'agent' si l'UA est celui d'un agent IA / crawler, sinon null. */
+    /** 'agent' si l'UA ou le referrer est celui d'un agent IA / crawler, sinon null. */
     function lireVisitorType(ua) {
         var texte = String(ua || '').toLowerCase();
-        if (!texte) return null;
+        var referrer = (global.document && global.document.referrer || '').toLowerCase();
+        if (!texte && !referrer) return null;
         for (var i = 0; i < UA_AGENTS.length; i++) {
-            if (texte.indexOf(UA_AGENTS[i]) !== -1) return 'agent';
+            if (texte.indexOf(UA_AGENTS[i]) !== -1 || referrer.indexOf('m365copilotapp') !== -1) return 'agent';
         }
         return null;
     }
