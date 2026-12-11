@@ -1,4 +1,4 @@
-// ═══════════════════════════════════════════════════════════════════════
+﻿// ═══════════════════════════════════════════════════════════════════════
 // BUFFER GRAPHQL — PUBLICATION UNIFIÉE (facebook + instagram + pinterest)
 // ═══════════════════════════════════════════════════════════════════════
 // SESSION 2026-09-17 : TOUTE la publication sociale migre vers Buffer GraphQL
@@ -288,6 +288,17 @@ export function construireMetadataVideo({ reseau, board = null, titrePin = '', l
     return { instagram: { type: videoType === 'reel' ? 'reel' : 'post', shouldShareToFeed: true } };
   }
   return null;
+}
+
+/**
+ * Détermine si une vidéo doit être routée en REEL selon son ratio.
+ * Seuil 9:16 = 0.5625. On accepte une marge (h/w >= 1.7 => ratio <= 0.588).
+ */
+export function estVideoVerticaleReel(meta) {
+  if (!meta || !meta.ratio) return false;
+  // ratio = w / h. 9:16 => 9/16 = 0.5625.
+  // Si h/w >= 1.7 => w/h <= 1/1.7 = 0.588.
+  return meta.ratio <= 0.59;
 }
 
 /**
