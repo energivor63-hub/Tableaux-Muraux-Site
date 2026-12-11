@@ -266,7 +266,7 @@ const CONTENU_SITE = {
       style: "traditionnel",
       environnement: "salon",
       image: "images/produit-1.jpg",
-      imageFallback: "✨",
+      imageFallback: "🎨",
       prix: "À partir de 70 MAD",
       badge: "Nouveau",
       materiauRecommande: "bâche premium",
@@ -275,8 +275,8 @@ const CONTENU_SITE = {
       panneaux: 1,
       triptyque: false,
       metaIncertaine: false,
-      couleurs: ["Bleu Majorelle","Doré","Blanc","Turquoise"],
-      ambiance: "Majestueuse, lumineuse et spirituelle"
+      couleurs: ["Bleu Majorelle", "Doré", "Blanc", "Turquoise"],
+      ambiance: "Majestueuse, lumineuse et spirituelle",
     },
     {
       nom: "Harmonie Géométrique en Bleu Majorelle",
