@@ -260,7 +260,7 @@ const CONTENU_SITE = {
   produits: [
     {
       nom: "Fontaine Majestueuse du Riad",
-      description: "Cette composition triptyque met en scène une fontaine centrale encadrée d'arcades et de zelliges géométriques complexes. La palette de bleu Majorelle et de doré crée un éclat royal sur un fond de mosaïque blanche et bleue.",
+      description: "Cette composition met en scène une fontaine centrale encadrée d'arcades et de zelliges géométriques complexes. La palette de bleu Majorelle et de doré crée un éclat royal sur un fond de mosaïque blanche et bleue.",
       categorie: "paysages",
       type: "riad",
       style: "traditionnel",
@@ -272,8 +272,8 @@ const CONTENU_SITE = {
       materiauRecommande: "bâche premium",
       montageRecommande: "Châssis Bois",
       orientation: "paysage",
-      panneaux: 3,
-      triptyque: true,
+      panneaux: 1,
+      triptyque: false,
       metaIncertaine: false,
       couleurs: ["Bleu Majorelle", "Doré", "Blanc", "Turquoise"],
       ambiance: "Royale, lumineuse et authentique",
