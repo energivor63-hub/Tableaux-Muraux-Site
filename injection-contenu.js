@@ -90,7 +90,7 @@
   function buildWhatsAppUrl(messageText, data) {
     const num = (data && data.whatsapp && data.whatsapp.numero) ? data.whatsapp.numero : '212648620364';
     const prefix = (data && data.whatsapp && data.whatsapp.indicateurSite) ? data.whatsapp.indicateurSite : '🌐 [SITE WEB]';
-    const defaultMsg = (data && data.whatsapp && data.whatsapp.messageDefaut) ? data.whatsapp.messageDefaut : 'Bonjour — réf ';
+    const defaultMsg = (data && data.whatsapp && data.whatsapp.messageDefaut) ? data.whatsapp.messageDefaut : 'Bonjour réf ';
     const msgBody = messageText || defaultMsg;
     const finalMsg = `${prefix} ${msgBody}`;
     return `https://wa.me/${num}?text=${encodeURIComponent(finalMsg)}`;
