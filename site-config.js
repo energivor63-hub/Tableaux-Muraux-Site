@@ -32,7 +32,7 @@ const SITE_CONFIG = {
         whatsapp: {
             number: "212648620364",  // Format international sans +
             trackingPrefix: "🌐 [SITE WEB]",
-            trackingMessage: "🌐 [SITE WEB] Bonjour Tableaux Muraux ! Je viens de votre site web et je suis intéressé(e) par vos tableaux muraux.",
+            trackingMessage: "[SITE WEB] Intéressé par vos tableaux.",
             displayLabel: "Contactez-nous sur WhatsApp",  // Texte affiché (sans numéro)
             officialColor: "#25D366"
         },
@@ -384,7 +384,7 @@ function getWhatsAppLink(customMessage = null) {
  * Génère le lien WhatsApp pour commander un produit spécifique
  */
 function getProductWhatsAppLink(productName) {
-    const message = `${SITE_CONFIG.contact.whatsapp.trackingPrefix} Bonjour Tableaux Muraux ! Je viens de votre site web et je suis intéressé(e) par le tableau "${productName}". Pouvez-vous me donner plus d'informations ?`;
+    const message = `[SITE WEB] Intéressé par vos tableaux.`;
     return `https://wa.me/${SITE_CONFIG.contact.whatsapp.number}?text=${encodeURIComponent(message)}`;
 }
 
