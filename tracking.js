@@ -150,17 +150,22 @@
             var slug = o.slug ? String(o.slug) : '';
             if (!slug || dejaVus[slug]) return null;
             dejaVus[slug] = true;
-            return envoyer('view_item', { slug: slug, nom: o.nom || '' });
+            return envoyer('view_item', {
+                slug: slug, nom: o.nom || '',
+                items: [{ item_id: slug, item_name: o.nom || '', quantity: 1,
+                          price: montantOuNull(o.montant) }]
+            });
         },
 
         /** Variante choisie sur une œuvre (format / support / finition). */
         selectItem: function (options) {
             var o = options || {};
             return envoyer('select_item', {
-                slug: o.slug || '',
-                format: o.format || '',
-                support: o.support || '',
-                finition: o.finition || ''
+                slug: o.slug || '', format: o.format || '', support: o.support || '',
+                finition: o.finition || '',
+                items: [{ item_id: o.slug || '', item_name: o.nom || '', quantity: 1,
+                          price: montantOuNull(o.montant),
+                          item_variant: [o.format, o.support, o.finition].filter(Boolean).join(' / ') }]
             });
         },
 
