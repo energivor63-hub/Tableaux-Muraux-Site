@@ -89,7 +89,8 @@ let cacheContenu = null;
 /**
  * Lit le catalogue COURANT depuis contenu.js (CommonJS/UMD : on exécute le
  * fichier dans un contexte isolé et on récupère CONTENU_SITE). Cache invalidé
- * par mtime → un ajout/remplacement est vu immédiatement.
+ * par mtime ET par contenu source → un ajout/remplacement est vu immédiatement
+ * même si deux écritures partagent la même milliseconde (Windows/NTFS).
  */
 export function lireCatalogue({ siteDir } = {}) {
   const racine = racineSite(siteDir);
@@ -98,11 +99,12 @@ export function lireCatalogue({ siteDir } = {}) {
     throw new MediaStableError(`contenu.js introuvable : ${fichier}`, { code: 'MEDIA_STABLE_CONTENU_ABSENT' });
   }
   const stat = fs.statSync(fichier);
-  if (cacheContenu && cacheContenu.fichier === fichier && cacheContenu.mtimeMs === stat.mtimeMs) {
+  const source = fs.readFileSync(fichier, 'utf-8');
+  if (cacheContenu && cacheContenu.fichier === fichier && cacheContenu.source === source) {
     return cacheContenu.catalogue;
   }
 
-  const code = fs.readFileSync(fichier, 'utf-8').replace(/^\uFEFF/, '');
+  const code = source.replace(/^\uFEFF/, '');
   const sandbox = { window: {}, module: { exports: {} }, exports: {}, console };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: fichier, timeout: 5000 });
@@ -130,7 +132,7 @@ export function lireCatalogue({ siteDir } = {}) {
     };
   });
 
-  cacheContenu = { fichier, mtimeMs: stat.mtimeMs, catalogue };
+  cacheContenu = { fichier, mtimeMs: stat.mtimeMs, source, catalogue };
   return catalogue;
 }
 

@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'url';
 import multer from 'multer';
 import {
@@ -40,14 +41,19 @@ import { publierViaBufferGraphql, appliquerLimitePinterest500, lireCanaux, reque
 import {
   verifierUrlVideo,
   lireVideoMap,
-  VIDEO_MAP_PATH
+  VIDEO_MAP_PATH,
+  sha256Fichier
 } from '../registre/hebergeur_videos.mjs';
 // 🎬 VIDEO-ADOPT-AUTO — adoption automatique des MP4 locaux slug-nommés :
 // carte complétée AVANT listing (aucun renommage, aucun upload, idempotent).
 import { adopterVideosLocales, testsAdoptionRapides } from '../registre/adopter_videos.mjs';
 // 🚀 REHOST-AUTO — voie « sans URL » : upload GitHub Releases (tag auto).
 // Les anciens hébergeurs morts restent hors circuit de la voie auto.
-import { uploadAsset } from '../registre/hebergeur_releases.mjs';
+import {
+  uploadAsset,
+  REPO_RELEASES_PAR_DEFAUT,
+  RELEASE_TAG_AUTO
+} from '../registre/hebergeur_releases.mjs';
 // 🕰️ MICRO-13.3 — référence UNIQUE heure murale Casablanca → UTC (Intl, TZ
 // indépendant du poste). Toute programmation passe par normaliserDueAt :
 // jamais de « new Date(heureMurale).toISOString() » ni de « Z » accolé.
@@ -2206,6 +2212,229 @@ function resoudreSlugCarteVideo(map, fichier) {
   return { slug: slugFichier, ambigu: false };
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// AUTO-HÉBERGEMENT VIDÉO (Volet B) — plus aucune commande gh manuelle :
+//   HEAD releases/download/auto/<slug>.mp4 → 404 ⇒ release auto (créée si
+//   absente) + upload videos/<slug>.mp4 + re-HEAD 200 (3 essais, backoff 5 s)
+//   + carte `<slug>:<sha256>` + commit LOCAL du seul video-map (jamais de push).
+// ─────────────────────────────────────────────────────────────────────────
+const MOTIF_SLUG_RELEASE_AUTO = /^(?:produit-\d+(?:-reel)?|[a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+/** URL publique canonique de l'asset « auto » d'un slug vidéo. */
+function urlReleaseAutoVideo(slug, {
+  repo = process.env.VIDEO_RELEASES_REPO || REPO_RELEASES_PAR_DEFAUT,
+  tag = RELEASE_TAG_AUTO
+} = {}) {
+  return `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(slug)}.mp4`;
+}
+
+/** MP4 local d'un slug : videos/<slug>.mp4 (casse tolérée). */
+function fichierLocalPourSlugVideo(slug) {
+  const s = String(slug || '').trim().toLowerCase();
+  if (!s || !MOTIF_SLUG_RELEASE_AUTO.test(s)) return null;
+  const direct = path.join(VIDEOS_DIR, `${s}.mp4`);
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
+  try {
+    const nom = fs.readdirSync(VIDEOS_DIR)
+      .find((f) => f.toLowerCase() === `${s}.mp4`.toLowerCase());
+    if (nom) {
+      const chemin = path.join(VIDEOS_DIR, nom);
+      if (fs.existsSync(chemin) && fs.statSync(chemin).isFile()) return chemin;
+    }
+  } catch (e) { /* dossier absent */ }
+  return null;
+}
+
+/**
+ * Résout le MP4 local d'une programmation vidéo SANS exiger une carte déjà
+ * écrite : fichier fourni par le dashboard (carte ou videos/<fichier>.mp4),
+ * sinon videos/<slug de l'œuvre>.mp4.
+ */
+function resoudreVideoLocaleAuto({ videoFichier, fiche } = {}) {
+  const demande = String(videoFichier || '').trim();
+  if (demande) {
+    const resolution = resoudreFichierVideoCarte(demande, { detail: true });
+    if (resolution && resolution.ok) {
+      return { slug: resolution.slug, chemin: resolution.chemin, fichier: resolution.nom, surCarte: true };
+    }
+    const base = path.basename(demande);
+    if (demande === base && MOTIF_NOM_VIDEO_CARTE.test(base)) {
+      const slugBase = base.replace(/\.mp4$/i, '').toLowerCase();
+      if (MOTIF_SLUG_RELEASE_AUTO.test(slugBase)) {
+        const direct = path.join(VIDEOS_DIR, base);
+        if (fs.existsSync(direct) && fs.statSync(direct).isFile()) {
+          return { slug: slugBase, chemin: direct, fichier: base, surCarte: false };
+        }
+      }
+    }
+  }
+  const slugFiche = String((fiche && fiche.slug) || '').trim().toLowerCase();
+  if (slugFiche && MOTIF_SLUG_RELEASE_AUTO.test(slugFiche)) {
+    const chemin = fichierLocalPourSlugVideo(slugFiche);
+    if (chemin) return { slug: slugFiche, chemin, fichier: path.basename(chemin), surCarte: false };
+  }
+  return null;
+}
+
+/** Vérification in-process : clé `<slug>:<sha256>`, SHA + octets locaux, URL https. */
+function verifierCarteVideoLocaleAuto(slug, chemin) {
+  try {
+    const shaLocal = sha256Fichier(chemin);
+    const octetsLocal = fs.statSync(chemin).size;
+    const map = lireVideoMap(VIDEO_MAP_PATH);
+    const entrees = Object.entries(map || {}).filter(([cle, e]) =>
+      e && String(e.slug || cle.split(':')[0]).trim().toLowerCase() === slug);
+    if (entrees.length !== 1) {
+      return { ok: false, code: 'VIDEO_MAP_ABSENTE', error: `Carte vidéo absente ou ambiguë pour ${slug} (${entrees.length} entrée(s)).` };
+    }
+    const [cle, entree] = entrees[0];
+    const shaCarte = String(entree.sha256 || '').trim().toLowerCase();
+    if (cle !== `${slug}:${shaCarte}`) {
+      return { ok: false, code: 'VIDEO_MAP_CLE_INVALIDE', error: `Clé video-map invalide pour ${slug} : « ${cle} » (attendu ${slug}:${shaLocal}).` };
+    }
+    if (shaCarte !== shaLocal) {
+      return { ok: false, code: 'VIDEO_MAP_SHA_MISMATCH', error: `SHA carte ${shaCarte.slice(0, 12)}… ≠ SHA local ${shaLocal.slice(0, 12)}… pour ${slug}.` };
+    }
+    if (Number(entree.octets) !== octetsLocal) {
+      return { ok: false, code: 'VIDEO_MAP_OCTETS_MISMATCH', error: `Octets carte ${entree.octets} ≠ octets locaux ${octetsLocal} pour ${slug}.` };
+    }
+    if (!/^https:\/\//.test(String(entree.urlPublique || ''))) {
+      return { ok: false, code: 'VIDEO_MAP_URL_NON_HTTPS', error: `URL publique non https dans la carte pour ${slug}.` };
+    }
+    return { ok: true, cle, sha256: shaLocal, octets: octetsLocal, entree };
+  } catch (e) {
+    return { ok: false, code: 'VIDEO_MAP_VERIF_ECHEC', error: `Vérification carte vidéo impossible : ${e.message}` };
+  }
+}
+
+/** HEAD 200 exigé par la vérification in-process, juste avant le commit local. */
+async function verifierHead200Video(url) {
+  try {
+    const h = await fetch(url, { method: 'HEAD' });
+    return !!h && h.status === 200;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * VOLET C — commit LOCAL du SEUL registre/video-map.json (chemin explicite).
+ * JAMAIS de push ici (règle D5) : le push est un bouton dashboard explicite.
+ * Ne s'exécute que sur la carte réelle du dépôt (jamais une carte injectée).
+ */
+function committerVideoMapAuto(slug) {
+  const rel = 'registre/video-map.json';
+  try {
+    const cible = path.resolve(ROOT_DIR, 'registre', 'video-map.json');
+    if (path.resolve(VIDEO_MAP_PATH) !== cible) {
+      return { ok: false, code: 'CARTE_INJECTEE', error: 'Carte video-map injectée : commit local ignoré.' };
+    }
+    const add = spawnSync('git', ['add', '--', rel], { cwd: ROOT_DIR, encoding: 'utf8' });
+    if (add.error || add.status !== 0) {
+      return { ok: false, code: 'GIT_ADD_ECHEC', error: String((add.stderr || (add.error && add.error.message) || 'git add impossible')).trim() };
+    }
+    const diff = spawnSync('git', ['diff', '--cached', '--quiet', '--', rel], { cwd: ROOT_DIR, encoding: 'utf8' });
+    if (diff.status === 0) {
+      return { ok: true, dejaCommitte: true, message: 'video-map déjà à jour (aucun commit)' };
+    }
+    const message = `chore(video-map): entrée ${slug} (asset Releases auto)`;
+    const commit = spawnSync('git', ['commit', '-m', message, '--', rel], { cwd: ROOT_DIR, encoding: 'utf8' });
+    if (commit.error || commit.status !== 0) {
+      return { ok: false, code: 'GIT_COMMIT_ECHEC', error: String((commit.stderr || (commit.error && commit.error.message) || 'git commit impossible')).trim() };
+    }
+    return { ok: true, message, chemin: rel, hash: String(commit.stdout || '').trim() };
+  } catch (e) {
+    return { ok: false, code: 'GIT_COMMIT_ECHEC', error: e.message };
+  }
+}
+
+/**
+ * Volet B — sonde HEAD l'asset Releases « auto » du slug et, s'il répond 404,
+ * crée la release si absente, téléverse le MP4, re-sonde HEAD (3 × 5 s),
+ * écrit la carte, vérifie in-process puis commit LOCAL (jamais de push).
+ * Retour { ok, declenche, videoUrl, videoFichier, videoSha256, autoHebergement }
+ * ou { ok:false, declenche:true, error, detail, code, repli }.
+ */
+async function assurerHebergementVideoAuto({ videoFichier, fiche } = {}) {
+  const local = resoudreVideoLocaleAuto({ videoFichier, fiche });
+  if (!local) return { ok: true, declenche: false };
+  const urlAuto = urlReleaseAutoVideo(local.slug);
+  let headStatut = null;
+  try {
+    const h = await fetch(urlAuto, { method: 'HEAD' });
+    headStatut = h ? h.status : null;
+  } catch (e) {
+    headStatut = null;
+  }
+  if (headStatut !== 404) {
+    const dejaEnLigne = headStatut === 200;
+    return {
+      ok: true,
+      declenche: false,
+      slug: local.slug,
+      fichierLocal: local.fichier,
+      videoUrl: dejaEnLigne ? urlAuto : null,
+      videoFichier: path.basename(local.chemin),
+      dejaEnLigne
+    };
+  }
+  try {
+    const resultat = await uploadAsset(local.slug, local.chemin, {
+      mapPath: VIDEO_MAP_PATH,
+      autoriserCarteAbsente: true,
+      tentativesHead: 3,
+      delaiHeadMs: 5000
+    });
+    // Vérification in-process : SHA/octets locaux == carte, HEAD 200.
+    const verif = verifierCarteVideoLocaleAuto(local.slug, local.chemin);
+    if (!verif.ok) {
+      const err = new Error(verif.error);
+      err.code = verif.code;
+      throw err;
+    }
+    if (verif.sha256 !== resultat.sha || Number(verif.entree.octets) !== Number(resultat.octets)) {
+      const err = new Error(`Carte auto incohérente pour ${local.slug} : SHA/octets carte ≠ fichier local.`);
+      err.code = 'VIDEO_MAP_INCOHERENTE';
+      throw err;
+    }
+    if (!(await verifierHead200Video(resultat.url))) {
+      const err = new Error(`URL Releases auto non vérifiée HEAD 200 : ${resultat.url}`);
+      err.code = 'VIDEO_URL_MORTE';
+      throw err;
+    }
+    const commit = committerVideoMapAuto(local.slug);
+    return {
+      ok: true,
+      declenche: true,
+      slug: local.slug,
+      videoUrl: resultat.url,
+      videoFichier: path.basename(local.chemin),
+      videoSha256: resultat.sha,
+      autoHebergement: {
+        url: resultat.url,
+        cle: resultat.cle,
+        sha: resultat.sha,
+        octets: resultat.octets,
+        release: resultat.release,
+        releaseCreee: resultat.releaseCreee === true,
+        reuse: resultat.reuse === true,
+        commitVideoMap: commit
+      }
+    };
+  } catch (err) {
+    console.warn(`[video-auto] ${local.slug} : ${err && err.message ? err.message : err}`);
+    return {
+      ok: false,
+      declenche: true,
+      slug: local.slug,
+      code: (err && err.code) || 'RELEASES_ECHEC',
+      error: 'Voie auto indisponible, collez une URL publique dans le champ URL.',
+      detail: (err && err.message) || 'Téléversement GitHub Releases impossible.',
+      repli: 'collez une URL publique (Archive.org ou GitHub Releases) dans le champ URL'
+    };
+  }
+}
+
 /**
  * POST /api/social/video-upload — REHOST-AUTO (voie « sans URL »).
  * Body : { fichier: "produit-12.mp4", slug?: "slug-œuvre", produitId? }
@@ -2227,23 +2456,43 @@ app.post('/api/social/video-upload', async (req, res) => {
   try {
     // Aucun basename préalable : cheminVideoLocale refuse tout chemin client.
     const fichier = String(corps.fichier || '').trim();
-    const chemin = cheminVideoLocale(fichier);
-    if (!chemin) {
+    const ficheUpload = ((trouverFiche(corps.produitId || corps.produitNom) || {}).fiche) || null;
+    const local = resoudreVideoLocaleAuto({ videoFichier: fichier, fiche: ficheUpload });
+    if (!local) {
       return echecAuto(400, 'VIDEO_LOCALE_ABSENTE',
         `MP4 local introuvable ou nom invalide : « ${fichier || '(vide)'} » (attendu produit-N.mp4 ou slug d'œuvre).`);
     }
+    const chemin = local.chemin;
     const map = lireVideoMap(VIDEO_MAP_PATH);
     const slugDemande = String(corps.slug || '').trim().toLowerCase();
     const resolution = resoudreSlugCarteVideo(map, fichier);
     const slug = /^(?:produit-\d+(?:-reel)?|[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(slugDemande)
       ? slugDemande
-      : resolution.slug;
+      : (resolution.slug || local.slug);
     if (!slug) {
       return echecAuto(409, 'VIDEO_MAP_AMBIGUE',
         `Plusieurs entrées video-map correspondent au fichier « ${fichier} » — précisez le slug.`,
         { candidats: resolution.slugs });
     }
-    const resultat = await uploadAsset(slug, chemin);
+    const resultat = await uploadAsset(slug, chemin, {
+      mapPath: VIDEO_MAP_PATH,
+      autoriserCarteAbsente: true,
+      tentativesHead: 3,
+      delaiHeadMs: 5000
+    });
+    // Volet C — vérification in-process puis commit LOCAL du seul video-map.
+    const verifCarte = verifierCarteVideoLocaleAuto(slug, chemin);
+    if (!verifCarte.ok) {
+      const err = new Error(verifCarte.error);
+      err.code = verifCarte.code;
+      throw err;
+    }
+    if (!(await verifierHead200Video(resultat.url))) {
+      const err = new Error(`URL Releases non exploitable : HEAD ≠ 200 pour ${resultat.url}`);
+      err.code = 'VIDEO_URL_MORTE';
+      throw err;
+    }
+    const commitVideoMap = committerVideoMapAuto(slug);
     const preControle = precontroleVideoLocal(fichier, {
       reseaux: reseauxDepuisRequete(corps.reseaux),
       videoType: corps.videoType === 'reel' ? 'reel' : 'post'
@@ -2263,7 +2512,9 @@ app.post('/api/social/video-upload', async (req, res) => {
       octets: resultat.octets,
       fournisseur: resultat.fournisseur,
       release: resultat.release,
+      releaseCreee: resultat.releaseCreee === true,
       miroir: resultat.miroir,
+      commitVideoMap,
       preControle,
       avertissements: preControle.avertissements || []
     });
@@ -2304,6 +2555,32 @@ app.get('/api/social/video-map', async (req, res) => {
   } catch (err) {
     res.json({ success: false, error: err.message, entrees: [] });
   }
+});
+
+// VOLET C — PUSH EXPLICITE UNIQUEMENT (clic opérateur) : jamais de push auto
+// depuis l'auto-hébergement ou l'auto-commit (règle D5). Ici et nulle part
+// ailleurs pour les registres vidéo : git push origin main.
+app.post('/api/social/push-video-map', (req, res) => {
+  const push = spawnSync('git', ['push', 'origin', 'main'], {
+    cwd: ROOT_DIR,
+    encoding: 'utf8'
+  });
+  const sortie = String((push && push.stdout) || '').trim();
+  const erreur = String((push && push.stderr) || (push && push.error && push.error.message) || '').trim();
+  if (push.error || push.status !== 0) {
+    return res.status(500).json({
+      success: false,
+      error: 'Push origin main impossible.',
+      detail: erreur || 'git push en échec',
+      stdout: sortie
+    });
+  }
+  res.json({
+    success: true,
+    message: 'Registres vidéo poussés vers origin/main.',
+    stdout: sortie,
+    stderr: erreur
+  });
 });
 
 const SIGNAL_REHEBERGER_RELEASES = 'à re-héberger via Releases (asset <slug>.mp4)';
@@ -2531,18 +2808,15 @@ app.post('/api/social/schedule', async (req, res) => {
     const scheduledAtIso = normalisation.iso;
     const dueAtAffichage = normalisation.affichage;
     const mediaType = req.body.mediaType === 'video' ? 'video' : 'image';
-    const videoUrlDemande = String(req.body.videoUrl || '').trim();
-    const videoFichier = String(req.body.videoFichier || '').trim() || null;
-    const videoSha256 = String(req.body.videoSha256 || '').trim() || null;
+    let videoUrlDemande = String(req.body.videoUrl || '').trim();
+    let videoFichier = String(req.body.videoFichier || '').trim() || null;
+    let videoSha256 = String(req.body.videoSha256 || '').trim() || null;
     const thumbnailUrl = String(req.body.thumbnailUrl || '').trim();
     const videoType = req.body.videoType === 'reel' ? 'reel' : 'post';
     // Image → mediaUrl obligatoire ; vidéo → URL publique vidéo obligatoire
     // (mediaUrl peut rester l'image de la fiche, jamais le média envoyé).
     if (mediaType !== 'video' && !mediaUrl) {
       return res.json({ success: false, error: 'mediaUrl requise pour la programmation' });
-    }
-    if (mediaType === 'video' && !videoUrlDemande) {
-      return res.json({ success: false, error: 'videoUrl requise pour la programmation vidéo' });
     }
 
     // Résoudre le produit (via produitId, produitNom, ou mediaUrl)
@@ -2561,6 +2835,50 @@ app.post('/api/social/schedule', async (req, res) => {
         statut: 'refus', code: 'META_INCERTAINE', message: messageMeta
       });
       return res.json({ success: false, code: 'META_INCERTAINE', error: messageMeta, message: messageMeta });
+    }
+
+    // VOLET B — AUTO-HÉBERGEMENT À LA PROGRAMMATION VIDÉO (boutons Programmer
+    // ET Téléverser & programmer, y compris l'auto-routage vidéo) :
+    // HEAD de releases/download/auto/<slug>.mp4 → 404 ⇒ release auto + upload
+    // de videos/<slug>.mp4 + re-HEAD 200 (3 × 5 s) + carte + commit LOCAL.
+    // Échec après 3 tentatives → blocage avec le message actuel, aucune carte.
+    let autoHebergement = null;
+    if (mediaType === 'video') {
+      const auto = await assurerHebergementVideoAuto({ videoFichier, fiche });
+      if (!auto.ok) {
+        journaliserIntegration({
+          type: 'video-auto', integrateur: 'local', reseau: platform,
+          produit: produitId || produitCles[0] || 'inconnu', produitNom: produitNomFinal,
+          statut: 'echec', code: auto.code, message: auto.detail || auto.error,
+          mediaType, videoUrl: videoUrlDemande || undefined,
+          videoFichier: videoFichier || undefined
+        });
+        return res.json({
+          success: false,
+          code: auto.code,
+          error: auto.error,
+          message: auto.error,
+          detail: auto.detail,
+          repli: auto.repli,
+          dueAt: scheduledAtIso,
+          dueAtAffichage,
+          reseauxPublies: [],
+          reseauxEchoues: [platform]
+        });
+      }
+      if (auto.declenche) {
+        videoUrlDemande = auto.videoUrl;
+        videoFichier = auto.videoFichier;
+        videoSha256 = auto.videoSha256;
+        autoHebergement = auto.autoHebergement;
+      } else if (!videoUrlDemande && auto.videoUrl) {
+        // Asset auto déjà en ligne (HEAD 200) : aucune commande gh nécessaire.
+        videoUrlDemande = auto.videoUrl;
+        if (!videoFichier) videoFichier = auto.videoFichier;
+      }
+    }
+    if (mediaType === 'video' && !videoUrlDemande) {
+      return res.json({ success: false, error: 'videoUrl requise pour la programmation vidéo' });
     }
 
     // Vérifier média public AVANT envoi (même logique que /api/social/publish)
@@ -2890,6 +3208,7 @@ app.post('/api/social/schedule', async (req, res) => {
       mode: 'buffer-cloud-schedule',
       mediaUrlEnvoyee: outcome.mediaUrl || null,
       preControle,
+      autoHebergement: autoHebergement || undefined,
       avertissements: preControle.avertissements || [],
       mediaStable: outcome.mediaStable
         ? { slug: outcome.mediaStable.slug, chemin: outcome.mediaStable.cheminRelatif, sha256: outcome.mediaStable.shaStable, cree: outcome.mediaStable.cree }
