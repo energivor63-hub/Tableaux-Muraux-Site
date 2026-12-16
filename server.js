@@ -442,8 +442,13 @@ app.post('/api/control-tower/trigger-integration', async (req, res) => {
     // TSV + orientations, remap file, tests rapides, commit LOCAL (jamais push).
     let reconciliation = null;
     try {
-      const { reconcilierInsertion } = await import('../registre/reconcilier_insertion.mjs');
-      reconciliation = reconcilierInsertion({ rang: 1 });
+      const { realignerRegistres, reconcilierInsertion } = await import('../registre/reconcilier_insertion.mjs');
+      // VOLET B — le moteur réaligne TOUS les registres sanctionnés (TSV,
+      // orientations_<N>.md, file_attente, stables, video-map si vidéo) APRÈS
+      // l'écriture de contenu.js + le remap images + la resync stable, et
+      // AVANT le gate (testsRapides appelés dans reconcilierInsertion).
+      const registres = realignerRegistres({ rang: 1 });
+      reconciliation = reconcilierInsertion({ rang: 1, registres });
     } catch (e) {
       reconciliation = { ok: false, error: e && e.message ? e.message : String(e) };
     }
