@@ -135,6 +135,7 @@ import {
   plafonnerLegendeInstagram, plafonnerTexteFacebook,
   plafonnerTitrePinterest, plafonnerAlt, plafonnerHashtags
 } from './social-variants.js';
+import SocialTemplates from '../social-templates.js';
 // 💰 Synchro prix (ajout v2) — import ADDITIF : aucune fonction existante retouchée.
 import { spawnNode, masquerSecrets, masquerReponseBrute } from './control-tower-engine.js';
 import crypto from 'crypto';
@@ -1319,17 +1320,21 @@ app.get('/dashboard.html', (req, res) => {
  *   • Pinterest : adjectifs uniques + locution du titre SEO non répétée en tête
  *     de description (le titre et les « Mots-clés » restent intacts).
  */
-function texteDashboardPour(copies, reseau, fiche) {
+function texteDashboardPour(copies, reseau, fiche, options = {}) {
   const c = (copies && copies[reseau]) || {};
   if (reseau === 'instagram') {
     const caption = String(c.caption || '').trim();
     const hashtags = String(c.hashtags || '').trim();
     if (!caption && !hashtags) return '';
-    return assemblerLegendeInstagram(caption, hashtags);
+    return assemblerLegendeInstagram(caption, hashtags, { bioInstagram: options.bioInstagram === true });
   }
   if (reseau === 'facebook') {
     const texte = String(c.text || '').trim();
-    return texte ? normaliserTexteReseau(texte, { reseau: 'facebook', fiche }) : '';
+    if (!texte) return '';
+    // Le texte du générateur de templates (mode explicitement porté) est déjà
+    // rédigé : on le transmet tel quel pour que l'aperçu == le payload envoyé.
+    if (SocialTemplates.MODES_FACEBOOK.includes(String(c.mode || ''))) return texte;
+    return normaliserTexteReseau(texte, { reseau: 'facebook', fiche });
   }
   const titre = String(c.title || '').trim();
   const description = String(c.description || '').trim();
@@ -1346,12 +1351,15 @@ function texteDashboardPour(copies, reseau, fiche) {
  * ne peuvent JAMAIS partir avec un texte strictement identique (anti-doublon
  * Buffer).
  */
-function resoudreTextesParReseau(plateformes, copies, fiche) {
-  const variantes = genererVariantes(fiche || {});
+function resoudreTextesParReseau(plateformes, copies, fiche, options = {}) {
+  const variantes = genererVariantes(fiche || {}, {
+    mode: options.modeFacebook || 'site-first',
+    bioInstagram: options.bioInstagram === true
+  });
   const textes = {};
   const origine = {};
   plateformes.forEach((p) => {
-    const saisi = texteDashboardPour(copies, p, fiche);
+    const saisi = texteDashboardPour(copies, p, fiche, options);
     textes[p] = saisi || variantes[p] || '';
     origine[p] = saisi ? 'dashboard' : 'variante-auto';
   });
@@ -1423,7 +1431,11 @@ async function executerPublication(body, ciblesForcees) {
       || (fiche && nomProduitDepuisUrl(fiche.image))
       || (produitCles[0] || 'inconnu');
     const produitNom = (fiche && fiche.nom) || body.produitNom || null;
-    const { textes, origine, variantes } = resoudreTextesParReseau(platforms, body.copies, fiche);
+    const modeFacebookDemande = body.modeFacebook || (body.copies && body.copies.facebook && body.copies.facebook.mode) || 'site-first';
+    const modeFacebook = SocialTemplates.MODES_FACEBOOK.includes(String(modeFacebookDemande)) ? modeFacebookDemande : 'site-first';
+    const bioInstagram = SocialTemplates.estBioInstagramActive({ env: process.env });
+    const videoTypeDemande = body.videoType === 'reel' ? 'reel' : 'post';
+    const { textes, origine, variantes } = resoudreTextesParReseau(platforms, body.copies, fiche, { modeFacebook, bioInstagram });
 
     // 🚫 metaIncertaine (MICRO-OFFRE-01) : exclusion de TOUT envoi Buffer.
     // La fiche reste publique en « Sur demande » jusqu'à arbitrage ; aucun
@@ -1502,7 +1514,7 @@ async function executerPublication(body, ciblesForcees) {
       // MICRO-13.2 — pré-contrôles durée/ratio/taille (avertissements seuls).
       const preControle = precontroleVideoLocal(String(body.videoFichier || '').trim(), {
         reseaux: platforms,
-        videoType: body.videoType === 'reel' ? 'reel' : 'post',
+        videoType: videoTypeDemande,
         metadataType: body.metadataType === 'reel' ? 'reel' : null
       });
       if (preControle.avertissements && preControle.avertissements.length) {
@@ -1608,8 +1620,16 @@ async function executerPublication(body, ciblesForcees) {
         try {
           outcome = await publierViaBufferGraphql({
             reseau: platform, texte, mediaUrl,
-            lien: copie.link || '', alt: copie.alt || '', titrePin: copie.title || '',
+            lien: copie.link || (platform === 'pinterest' ? variantes.destinationPinterest : ''),
+            alt: copie.alt || '',
+            titrePin: copie.title || (platform === 'pinterest' ? variantes.titrePinterest : ''),
             modePublication, mediaType, videoUrl,
+            // IG vidéo = Reel 9:16. Le titre vidéo n'est envoyé que pour une
+            // vidéo, dans VideoAssetInput.metadata.title (sonde_video.json).
+            videoType: platform === 'instagram' ? 'reel' : videoTypeDemande,
+            titreVideo: mediaType === 'video'
+              ? SocialTemplates.titreVideoOeuvre(produitNom || (fiche && fiche.nom) || produit || '')
+              : '',
             scheduledAt, useStableUrl: fileAttente, produitNom
           });
         } catch (bufErr) {
@@ -2750,7 +2770,11 @@ app.get('/api/social/variantes', (req, res) => {
   try {
     const critere = req.query.produit || req.query.produitId || null;
     const { fiche } = trouverFiche(critere);
-    const variantes = genererVariantes(fiche || { nom: critere || 'Œuvre unique' });
+    const ficheGene = fiche || { nom: critere || 'Œuvre unique' };
+    const modeDemande = req.query.mode || req.query.modeFacebook || req.query.facebookMode || 'site-first';
+    const modeFacebook = SocialTemplates.MODES_FACEBOOK.includes(String(modeDemande)) ? String(modeDemande) : 'site-first';
+    const bioInstagram = SocialTemplates.estBioInstagramActive({ env: process.env });
+    const variantes = genererVariantes(ficheGene, { mode: modeFacebook, bioInstagram });
     // SESSION 2026-09-18 (alt text) : introspection LIVE api.buffer.com du
     // 18/09/2026 (clé .env) → ImageMetadataInput.altText = NON_NULL String!
     // via assets[].image.metadata → l'alt text des 3 réseaux EST transmis
@@ -2762,9 +2786,19 @@ app.get('/api/social/variantes', (req, res) => {
       produit: critere,
       fiche: fiche ? { nom: fiche.nom, categorie: fiche.categorie, prix: fiche.prix, image: fiche.image } : null,
       variantes,
+      modeFacebook,
+      modesFacebook: SocialTemplates.MODES_FACEBOOK,
+      formatInstagram: variantes.formatInstagram,
+      bioInstagram: { actif: bioInstagram, flag: SocialTemplates.BIO_FLAG_ENV },
+      destinationPinterest: variantes.destinationPinterest,
+      champsPinterest: {
+        titre: variantes.titrePinterest,
+        description: String(variantes.pinterest || '').split('\n').slice(1).join('\n'),
+        destination: variantes.destinationPinterest
+      },
       // Légende IG PRÊTE POUR L'ÉDITEUR : CTA « lien en bio » inclus dans le
       // champ légende (plus d'écart aperçu/texte envoyé).
-      editeurInstagram: legendeEditeurInstagram(fiche || { nom: critere || 'Œuvre unique' }),
+      editeurInstagram: legendeEditeurInstagram(ficheGene, { bioInstagram }),
       altTextSupporte: true,
       hashes: {
         instagram: hashContenu(variantes.instagram),
@@ -3037,6 +3071,7 @@ app.post('/api/social/schedule', async (req, res) => {
     try {
       outcome = await publierViaBufferGraphql({
         reseau: platform,
+        produitNom: produitNomFinal,
         texte: content,
         mediaUrl: finalMediaUrl,
         alt: alt || '',
@@ -3046,10 +3081,10 @@ app.post('/api/social/schedule', async (req, res) => {
         mediaType,
         videoUrl: finalVideoUrl,
         thumbnailUrl,
-        videoType,
+        videoType: platform === 'instagram' ? 'reel' : videoType,
+        titreVideo: mediaType === 'video' ? SocialTemplates.titreVideoOeuvre(produitNomFinal) : '',
         scheduledAt: scheduledAtIso,
-        useStableUrl: mediaType !== 'video',
-        produitNom: produitNomFinal
+        useStableUrl: mediaType !== 'video'
       });
     } catch (errBuf) {
       erreurBuffer = errBuf;

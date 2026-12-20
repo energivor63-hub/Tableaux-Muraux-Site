@@ -45,6 +45,8 @@
 import crypto from 'crypto';
 // LOT-LIEN-01 : formule de lien unique (slug de l'œuvre → URL ancrée + UTM).
 import LienOeuvre from '../lien-oeuvre.js';
+// TEMPLATES-3-RESEAUX : générateur unique partagé avec le dashboard.
+import SocialTemplates from '../social-templates.js';
 
 const WHATSAPP_NUMERO = String(process.env.WHATSAPP_NUMBER || '212648620364');
 const WHATSAPP_AFFICHE = '+212 ' + WHATSAPP_NUMERO.replace(/^212/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
@@ -338,15 +340,33 @@ export function normaliserTexteReseau(texte, options = {}) {
  * Corrige le doublon historique « caption + hashtags » du composeur (un hashtag
  * collé dans la légende n'apparaît plus deux fois).
  */
-export function assemblerLegendeInstagram(caption, hashtags) {
-  const tags = dedupliquerHashtags([...extraireHashtags(caption), ...extraireHashtags(hashtags)]);
-  const corps = String(caption || '').split(/\r?\n/)
-    .filter((ligne) => !MOTIF_LIGNE_HASHTAGS.test(ligne)) // ligne 100 % hashtags → retirée
-    .map((ligne) => ligne.replace(MOTIF_HASHTAG, ' ').replace(/[ \t]{2,}/g, ' ').trimEnd())
-    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  const corpsFinal = limiterAdjectifsQualifiants(corps);
-  const cta = /lien en bio/i.test(corpsFinal) ? '' : CTA_LIEN_BIO;
-  return [corpsFinal, cta, tags.join(' ')].filter((bloc) => bloc && bloc.trim()).join('\n\n');
+export function assemblerLegendeInstagram(caption, hashtags, options = {}) {
+  const bio = SocialTemplates.estBioInstagramActive(options);
+  const tags = dedupliquerHashtags(
+    [...extraireHashtags(caption), ...extraireHashtags(hashtags)],
+    SocialTemplates.MAX_HASHTAGS_INSTAGRAM
+  );
+  // Légende Instagram SANS http et sans domaine nu. Le flag bio est le SEUL
+  // interrupteur de la ligne « lien en bio » ; sinon le CTA DM reste seul.
+  const lignes = String(caption || '').split(/\r?\n/)
+    .filter((ligne) => !MOTIF_LIGNE_HASHTAGS.test(ligne))
+    .map((ligne) => ligne.replace(MOTIF_HASHTAG, ' ')
+      .replace(/https?:\/\/\S+/gi, '')
+      .replace(/\b(?:www\.)?energivor63-hub\.github\.io\/\S*/gi, '')
+      .replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,])/g, '$1').trimEnd());
+  if (!bio) {
+    for (let i = lignes.length - 1; i >= 0; i--) {
+      if (/lien en bio/i.test(lignes[i])) lignes.splice(i, 1);
+    }
+  }
+  let corps = lignes.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // La légende issue du modèle DM est déjà rédigée et son nom est protégé :
+  // ne pas réécrire un adjectif de couleur entre l'aperçu et l'envoi.
+  if (!/📩 Pour commander : DM avec le nom/.test(corps)) corps = limiterAdjectifsQualifiants(corps);
+  if (bio && !/lien en bio/i.test(corps)) {
+    corps += (corps ? '\n\n' : '') + '🔗 lien en bio.';
+  }
+  return [corps, tags.join(' ')].filter((bloc) => bloc && bloc.trim()).join('\n\n');
 }
 
 function premierePhrase(texte, maxChars = 160) {
@@ -376,98 +396,62 @@ function hashtagsInstagram(fiche) {
  * genererVariantes(fiche) → { instagram, facebook, pinterest }
  * Retourne 3 textes GARANTIS distincts (angles et gabarits différents).
  */
-export function genererVariantes(fiche) {
-  const nom = fiche?.nom || 'Œuvre unique';
-  const seoCat = SEO_PAR_CATEGORIE[fiche?.categorie] || SEO_PAR_CATEGORIE.autres;
-  const envLabel = LABELS_ENVIRONNEMENT[fiche?.environnement] || LABELS_ENVIRONNEMENT.autres;
-  const matiere = fiche?.materiauRecommande || 'bâche premium';
-  const prix = prixFiche(fiche);
+/**
+ * Prépare les options du générateur partagé : liens canoniques par œuvre
+ * (lien-oeuvre.js reste l'unique formule, jamais modifié ici), numéro WhatsApp
+ * et flag bio lu dans l'environnement sauf override explicite de test.
+ */
+export function genererTemplatesReseaux(fiche, options = {}) {
+  const env = options.env || process.env;
+  const slug = fiche && typeof fiche.slug === 'string' ? fiche.slug.trim() : '';
+  const lienFb = slug ? LienOeuvre.construireLien(slug, 'facebook') : SITE_PUBLIC;
+  const lienPin = slug ? LienOeuvre.construireLien(slug, 'pinterest') : SITE_PUBLIC;
+  let bioInstagram;
+  if (Object.prototype.hasOwnProperty.call(options, 'bioInstagram')) bioInstagram = options.bioInstagram === true;
+  else if (Object.prototype.hasOwnProperty.call(options, 'bioConfiguree')) bioInstagram = options.bioConfiguree === true;
+  else bioInstagram = SocialTemplates.estBioInstagramActive({ env });
+  const opts = {
+    ...options,
+    lienSite: options.lienSite || lienFb,
+    lienPinterest: options.lienPinterest || lienPin,
+    whatsappNumero: options.whatsappNumero || env.WHATSAPP_NUMBER || '212648620364',
+    bioInstagram
+  };
+  return SocialTemplates.genererTemplates(fiche, opts);
+}
 
-  // ── Instagram : accroche avec prix réel + corps plafonné + CTA « lien en bio » + 5 hashtags ──
-  // GABARIT (06/11/2026) : le prix vient UNIQUEMENT de contenu.js et figure
-  // dans la légende (accroche), en plus du champ prix de l'éditeur. La légende
-  // (hors hashtags) respecte toujours le max du compteur (200) ; le CTA précède
-  // TOUJOURS le bloc de hashtags (aucun lien cliquable en légende Instagram) ;
-  // règle (a) appliquée sur tout le texte.
-  const accrocheIg = `✨ ${nom} — ${prix}.`;
-  const corpsIgComplet = `${sansPointFinal(fiche?.ambiance || 'Pièce unique')}, en ${matiere.toLowerCase()}. ${String(fiche?.description || '').replace(/\s+/g, ' ').trim()}`.trim();
-  const budgetIg = MAX_LEGENDE_INSTAGRAM - accrocheIg.length - CTA_LIEN_BIO.length - 8; // séparateurs
-  const corpsIg = premierePhrase(corpsIgComplet, Math.max(25, budgetIg));
-  const instagramBrut = limiterAdjectifsQualifiants([
-    accrocheIg,
-    '',
-    corpsIg,
-    '',
-    CTA_LIEN_BIO,
-    '',
-    hashtagsInstagram(fiche).join(' ')
-  ].join('\n'));
-  // Garantie finale (les replis de la règle (a) allongent : « dorée » → « au
-  // fini lumineux ») : légende ≤ 200, CTA conservé ; hashtags intacts.
-  // On réserve 1 caractère pour le saut de ligne qui précède le bloc de
-  // hashtags (le compteur du réseau compte la légende entière, séparateur inclus).
-  const hashIg = instagramBrut.split('\n').filter((l) => MOTIF_LIGNE_HASHTAGS.test(l)).join(' ');
-  const captionBrute = instagramBrut.split('\n').filter((l) => !MOTIF_LIGNE_HASHTAGS.test(l)).join('\n').trim();
-  const instagram = plafonnerLegendeInstagram(captionBrute, MAX_LEGENDE_INSTAGRAM - 1).texte + '\n\n' + hashIg;
+/**
+ * Variantes texte des trois réseaux (contrat historique conservé), dérivées
+ * du générateur unique. `options.mode` ∈ {site-first (défaut), whatsapp-first}
+ * ne pilote QUE Facebook. `options.bioInstagram` pilote la ligne bio IG.
+ */
+export function genererVariantes(fiche, options = {}) {
+  const templates = genererTemplatesReseaux(fiche, options);
+  return {
+    instagram: templates.instagram.legende,
+    facebook: templates.facebook.texte,
+    pinterest: templates.pinterest.texte,
+    modeFacebook: templates.facebook.mode,
+    titrePinterest: templates.pinterest.titre,
+    destinationPinterest: templates.pinterest.destination,
+    formatInstagram: templates.instagram.format,
+    bioInstagram: templates.instagram.bio
+  };
+}
 
-  // ── Facebook : phrase longue + CTA WhatsApp + lien du site (règle (a)) ──
-  // GABARIT (20/09/2026) : le texte respecte le max du compteur (400) — la
-  // description est budgétée, les lignes CTA sont intouchables et en fin.
-  const fbTitre = `« ${nom} » — ${sansPointFinal(String(fiche?.ambiance || 'une ambiance unique').toLowerCase())}.`;
-  const fbMatiere = `${matiere} · ${fiche?.montageRecommande || 'montage au choix'} · ${prix}. Pièce unique, fabriquée à la main dans notre atelier de Marrakech.`;
-  // LOT-LIEN-01 : lien de l'œuvre si son slug est fourni (serveur), sinon repli.
-  const lienFb = fiche && fiche.slug ? LienOeuvre.construireLien(fiche.slug, 'facebook') : SITE_PUBLIC;
-  const fbCtas = [
-    `📞 Contactez-nous : ${WHATSAPP_AFFICHE} (${WHATSAPP_LIEN})`,
-    `🌐 Collection complète : ${lienFb}`
-  ];
-  const budgetFb = MAX_TEXTE_FACEBOOK - fbTitre.length - fbMatiere.length - fbCtas.join('\n').length - 8; // 4× \n\n
-  const fbDesc = premierePhrase(String(fiche?.description || '').replace(/\s+/g, ' ').trim(), Math.max(40, budgetFb));
-  const facebookBrut = limiterAdjectifsQualifiants([
-    fbTitre,
-    '',
-    fbDesc,
-    '',
-    fbMatiere,
-    '',
-    ...fbCtas
-  ].join('\n'));
-  // Garantie finale (replis (a) allongeants) : texte ≤ 400, CTA conservés en fin.
-  const facebook = plafonnerTexteFacebook(facebookBrut).texte;
+/** Générateur Facebook (un seul, paramétré par mode) — texte prêt à publier. */
+export function genererFacebook(fiche, options = {}) {
+  return genererTemplatesReseaux(fiche, options).facebook.texte;
+}
 
-  // ── Pinterest : titre SEO + description reformulée + mots-clés ──
-  // Règles (a) + (b) : la locution du titre SEO n'est jamais répétée mot pour
-  // mot en tête de description (« cette création » à la place) et l'adjectif
-  // qualifiant reste unique (le bloc « Mots-clés : … » reste intact).
-  // GABARIT (20/09/2026) : SANS ligne WhatsApp (le lien part via le champ
-  // link) + plafond dur desc ≤ 500 − len(titre) − 1 (mots-clés sacrifiés en
-  // premier si dépassement — jamais observé sur le catalogue, max 475).
-  const motsCles = ['tableau mural marocain', seoCat, `décoration ${envLabel}`,
-    ...(Array.isArray(fiche?.couleurs) ? fiche.couleurs.slice(0, 3).map((c) => String(c).toLowerCase()) : []),
-    'fait main Marrakech'].join(', ');
-  const pinterestTitre = `${titrePinterest(fiche)}.`;
-  const pinterestBrut = normaliserTexteReseau([
-    pinterestTitre,
-    '',
-    `Cette création a été pensée pour votre ${envLabel}. ${premierePhrase(fiche?.description, 180)}`,
-    `${prix} — expédition soignée depuis Marrakech.`,
-    '',
-    `Mots-clés : ${motsCles}`
-  ].join('\n'), { reseau: 'pinterest', titre: pinterestTitre });
-  let pinterest = pinterestBrut;
-  {
-    const coupe = pinterest.indexOf('\n');
-    const t = coupe === -1 ? pinterest : pinterest.slice(0, coupe);
-    let d = coupe === -1 ? '' : pinterest.slice(coupe + 1);
-    if (t.length + 1 + d.length > MAX_TOTAL_PINTEREST) {
-      d = d.split('\n').filter((l) => !MOTIF_LIGNE_MOTS_CLES.test(l)).join('\n');
-      const budget = MAX_TOTAL_PINTEREST - t.length - 1;
-      if (d.length > budget) d = coupePropre(d, budget);
-      pinterest = t + '\n' + d;
-    }
-  }
+/** Générateur Instagram — légende complète, tags inclus, sans http. */
+export function genererInstagram(fiche, options = {}) {
+  return genererTemplatesReseaux(fiche, options).instagram.legende;
+}
 
-  return { instagram, facebook, pinterest };
+/** Générateur Pinterest — { titre, description, destination, texte }. */
+export function genererPinterest(fiche, options = {}) {
+  return genererTemplatesReseaux(fiche, options).pinterest;
 }
 
 /**
@@ -475,19 +459,15 @@ export function genererVariantes(fiche) {
  * CTA « lien en bio » garanti DANS la légende de l'éditeur (aperçu = texte
  * envoyé, plus d'écart composeur/mutation) : renvoie { texte, hashtags }.
  */
-export function legendeEditeurInstagram(fiche) {
-  const pleine = genererVariantes(fiche).instagram;
-  const lignes = pleine.split('\n');
-  const hashtags = lignes.filter((l) => l.trim().startsWith('#')).join(' ');
-  const texte = lignes.filter((l) => !l.trim().startsWith('#')).join('\n').trim();
-  return { texte, hashtags };
+export function legendeEditeurInstagram(fiche, options = {}) {
+  const templates = genererTemplatesReseaux(fiche, options);
+  const ig = templates.instagram;
+  return { texte: ig.texte, hashtags: ig.hashtags, format: ig.format, bio: ig.bio };
 }
 
-/** Titre SEO Pinterest (≤ 100 caractères) : mot-clé + nom de l'œuvre. */
-export function titrePinterest(fiche) {
-  const seoCat = SEO_PAR_CATEGORIE[fiche?.categorie] || SEO_PAR_CATEGORIE.autres;
-  const brut = `Tableau mural ${seoCat} — ${fiche?.nom || 'œuvre unique'}`;
-  return brut.length > 100 ? brut.slice(0, 97).replace(/[ —]+\S*$/, '') + '…' : brut;
+/** Titre Pinterest (≤ 100 caractères) : catégorie/style réels + nom. */
+export function titrePinterest(fiche, options = {}) {
+  return SocialTemplates.construirePinterest(fiche, options).titre;
 }
 
 /** Hash court du contenu (garde-fou anti-doublon local). */
@@ -506,10 +486,11 @@ export function hashContenu(texte) {
 // WhatsApp + lien site (FB, conservées en fin) ; ligne « Mots-clés : »
 // (Pinterest) sacrifiée en premier (fin de description).
 export const MAX_LEGENDE_INSTAGRAM = 200;
-export const MAX_TEXTE_FACEBOOK = 400;
+export const MAX_TEXTE_FACEBOOK = SocialTemplates.MAX_TEXTE_FACEBOOK;
 export const MAX_TITRE_PINTEREST = 100;
 export const MAX_TOTAL_PINTEREST = 500;
 export const MAX_ALT = 500;
+export const MAX_HASHTAGS_INSTAGRAM_TEMPLATES = SocialTemplates.MAX_HASHTAGS_INSTAGRAM;
 
 /**
  * Coupe propre au mot entier : au dernier espace avant `max` (place réservée
@@ -531,7 +512,7 @@ export function coupePropre(texte, max) {
 }
 
 /** Ligne CTA Instagram (« lien en bio ») : conservée intégralement, en fin. */
-const estLigneCtaInstagram = (ligne) => /lien en bio/i.test(ligne || '');
+const estLigneCtaInstagram = (ligne) => /lien en bio|\bDM\b|envoyez-moi un message/i.test(ligne || '');
 
 /** Lignes CTA Facebook : WhatsApp + lien site, conservées intégralement, en fin. */
 const estLigneCtaFacebook = (ligne) =>
