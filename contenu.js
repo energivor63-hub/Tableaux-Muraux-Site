@@ -1,4 +1,4 @@
-﻿// ═══════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════
 //  📝 FICHIER DE CONTENU - Tableaux Muraux
 // ═══════════════════════════════════════════════════════════════
 //  ✏️  MODIFIEZ CE FICHIER pour mettre à jour votre site web
@@ -259,10 +259,10 @@ const CONTENU_SITE = {
   // ─────────────────────────────────────────────────────────────
   produits: [
     {
-      nom: "Danseurs de la Joie",
-      description: "Deux silhouettes dansantes s'entrelacent dans un tourbillon de couleurs vives et de confettis. L'épaisse matière picturale et les aplats expressifs créent une énergie dynamique et festive.",
+      nom: "Duo d'Âmes en Éclats Dorés",
+      description: "Deux profils féminins en miroir se dissolvent en volutes de peinture expressive, opposant l'obscurité profonde à une lumière dorée éclatante. La matière épaisse et les éclats de couleurs dynamiques créent un contraste visuel puissant et spirituel.",
       categorie: "abstrait",
-      type: "abstrait",
+      type: "portrait",
       style: "contemporain",
       environnement: "salon",
       image: "images/produit-1.jpg",
@@ -270,13 +270,13 @@ const CONTENU_SITE = {
       prix: "À partir de 70 MAD",
       badge: "Nouveau",
       materiauRecommande: "bâche premium",
-      montageRecommande: "Cadre Américain",
-      orientation: "paysage",
+      montageRecommande: "Toile Tendue",
+      orientation: "carre",
       panneaux: 1,
       triptyque: false,
       metaIncertaine: false,
-      couleurs: ["Rouge", "Jaune", "Vert", "Magenta"],
-      ambiance: "Joyeuse, vibrante et créative",
+      couleurs: ["Bleu Nuit","Doré","Blanc","Rose Poudré"],
+      ambiance: "Dramatique, lumineuse et introspective"
     },
     {
       nom: "Coucher de soleil sur la côte méditerranéenne",
@@ -1882,4 +1882,3 @@ if (typeof CONTENU_SITE !== 'undefined' && CONTENU_SITE.pages &&
   var statsProcess = CONTENU_SITE.pages.process.stats;
   if (statsProcess.stat1) statsProcess.stat1.value = String(CONTENU_SITE.produits.length);
 }
-
