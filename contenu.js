@@ -271,12 +271,12 @@ const CONTENU_SITE = {
       badge: "Nouveau",
       materiauRecommande: "bâche premium",
       montageRecommande: "Cadre Américain",
-      orientation: "carre",
+      orientation: "paysage",
       panneaux: 1,
       triptyque: false,
       metaIncertaine: false,
-      couleurs: ["Rouge","Jaune","Vert","Magenta"],
-      ambiance: "Joyeuse, vibrante et créative"
+      couleurs: ["Rouge", "Jaune", "Vert", "Magenta"],
+      ambiance: "Joyeuse, vibrante et créative",
     },
     {
       nom: "Coucher de soleil sur la côte méditerranéenne",
