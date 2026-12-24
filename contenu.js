@@ -1,4 +1,4 @@
-// ═══════════════════════════════════════════════════════════════
+﻿// ═══════════════════════════════════════════════════════════════
 //  📝 FICHIER DE CONTENU - Tableaux Muraux
 // ═══════════════════════════════════════════════════════════════
 //  ✏️  MODIFIEZ CE FICHIER pour mettre à jour votre site web
@@ -267,7 +267,7 @@ const CONTENU_SITE = {
       environnement: "salon",
       image: "images/produit-1.jpg",
       imageFallback: "🎨",
-      prix: "À partir de 70 MAD",
+      prix: "À partir de 90 MAD",
       badge: "Nouveau",
       materiauRecommande: "bâche premium",
       montageRecommande: "Toile Tendue",
