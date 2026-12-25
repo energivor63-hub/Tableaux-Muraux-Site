@@ -63,6 +63,13 @@ import {
   formaterHeureDoubleCasablanca,
   HeureMuraleError
 } from '../registre/heure_casablanca.mjs';
+import {
+  calculerPrix,
+  normaliserMatiere,
+  normaliserMontage,
+  FORMAT_PLANCHER,
+  formatPlancherPourOrientation
+} from '../registre/formules_tarifs.mjs';
 // 🎬 MICRO-13.2 — raison Buffer visible, hôtes approuvés, état préservé.
 import {
   classerHebergeurVideo,
@@ -745,6 +752,40 @@ app.post('/api/control-tower/update-product', async (req, res) => {
       couleurs: (couleursFournies && couleursFournies.length ? couleursFournies : (oldProduct.couleurs || [])),
       ambiance: str(uiChamps.ambiance).trim() || oldProduct.ambiance
     };
+
+    // 0bis. Contrat tarifaire AVANT toute écriture : le champ `prix` doit être
+    // le plancher lisible de la combinaison finale (matière × finition ×
+    // orientation × panneaux). Sans cette garde, une coquille comme « 7O MAD »
+    // (lettre O) ou un prix resté sur l'ancienne orientation bloquait plus tard
+    // TOUT le catalogue Pinterest sans explication au moment de l'édition.
+    {
+      const grille = JSON.parse(fs.readFileSync(path.join(SITE_DIR, 'tarifs.json'), 'utf-8'));
+      const support = normaliserMatiere(champs.materiauRecommande);
+      const panneaux = Number(champs.panneaux) >= 3 ? 3 : 1;
+      let attendu = null;
+      if (support) {
+        const formatId = panneaux === 3
+          ? FORMAT_PLANCHER
+          : formatPlancherPourOrientation(grille, champs.orientation);
+        attendu = 'À partir de ' + calculerPrix(grille, {
+          formatId,
+          support,
+          finition: normaliserMontage(champs.montageRecommande),
+          triptyque: panneaux === 3
+        }).montant + ' MAD';
+      }
+      if (!attendu || champs.prix !== attendu) {
+        return res.status(400).type('application/json').json({
+          success: false,
+          error: attendu
+            ? `prix « ${champs.prix} » refusé — pour ${champs.materiauRecommande} / ${champs.montageRecommande} / ${champs.orientation} / ${panneaux} panneau(x), le champ prix doit être « ${attendu} » (plancher tarifs.json). Aucune écriture.`
+            : `matière « ${champs.materiauRecommande} » non reconnue — prix incalculable, aucune écriture.`,
+          messageClair: attendu
+            ? `Prix invalide : « ${champs.prix} » au lieu de « ${attendu} » pour cette combinaison. Corrigez le prix ou les attributs (orientation/montage). Aucune modification enregistrée.`
+            : `Matière « ${champs.materiauRecommande} » non reconnue. Aucune modification enregistrée.`
+        });
+      }
+    }
 
     // 1. Sauvegarde horodatée AVANT toute modification (miroir de createReplacementBackup,
     //    moteur laissé intact) : contenu.js + pages clés dans sauvegardes/backup_..._edition_pN

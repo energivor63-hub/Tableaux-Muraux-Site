@@ -14,7 +14,9 @@ import {
   normaliserMontage as normaliserMontageFormule,
   lirePromotion as lirePromotionFormule,
   appliquerRemise as appliquerRemiseFormule,
-  FORMAT_PLANCHER
+  FORMAT_PLANCHER,
+  formatPlancherPourOrientation,
+  prixPlancherOrientation
 } from '../registre/formules_tarifs.mjs';
 // 📚 Listes runtime : montages autorisés dérivés de contenu.js (zéro liste en dur).
 import { analyserCatalogue } from './catalogue-meta-runtime.mjs';
@@ -117,7 +119,7 @@ export const GROQ_RETRY_DELAY_MS = Number(process.env.GROQ_RETRY_DELAY_MS) || 15
 // La directive « /no_think » est ajoutée EN FIN du prompt utilisateur (qwen only).
 export const GROQ_NO_THINK = '\n/no_think';
 export const GROQ_JSON_RETRIES_MAX = 1; // UN seul retry IMMÉDIAT pour 400 json_validate_failed (pas 3×15 s : chaque tentative consomme l'OTPM)
-export const GROQ_COMPACT_REMINDER = '\nRAPPEL DE COMPACITÉ (après échec de validation JSON) : réponds UNIQUEMENT avec l\'objet JSON compact du schéma ci-dessus (clés courtes nom/desc/cat/style/env/coul/amb/mat/mont/fallback), "desc" en 2 phrases maximum, "coul" en 3 à 4 teintes, AUCUN texte hors du JSON.';
+export const GROQ_COMPACT_REMINDER = '\nRAPPEL DE COMPACITÉ (après échec de validation JSON) : réponds UNIQUEMENT avec l\'objet JSON compact du schéma ci-dessus (clés courtes nom/desc/cat/type/style/env/orient/coul/amb/mat/mont/trip/fallback), "desc" en 2 phrases maximum, "coul" en 3 à 4 teintes, AUCUN texte hors du JSON.';
 
 /**
  * Récupère la clé API configurée (GROQ_API_KEY prioritaire)
@@ -363,6 +365,10 @@ export function getCurrentCatalog() {
       const badge = getField('badge');
       const materiauRecommande = getField('materiauRecommande') || 'Toile Canvas';
       const montageRecommande = getField('montageRecommande') || '';
+      // Indispensable à l'éditeur de fiche : sans elle, l'UI retombait sur
+      // « portrait » et TOUTE édition d'un carré/paysage changeait
+      // silencieusement son orientation (puis cassait le plancher tarifaire).
+      const orientation = normaliserOrientationOffre(getField('orientation'));
       const panneaux = getNumber('panneaux');
       const triptyque = getBool('triptyque') != null ? getBool('triptyque') : (panneaux != null ? panneaux >= 3 : false);
       const metaIncertaine = getBool('metaIncertaine') === true;
@@ -386,6 +392,7 @@ export function getCurrentCatalog() {
         badge,
         materiauRecommande,
         montageRecommande,
+        orientation,
         panneaux: panneaux == null ? (triptyque ? 3 : 1) : panneaux,
         triptyque,
         metaIncertaine,
@@ -478,6 +485,16 @@ export function normaliserTypeOffre(valeur, fallback = 'autres') {
     autres: 'autres'
   };
   return alias[slug] || slug;
+}
+
+/** Orientation d'œuvre autorisée (portrait | paysage | carre), sinon ''. */
+export function normaliserOrientationOffre(valeur) {
+  const brut = String(valeur == null ? '' : valeur)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  return ['portrait', 'paysage', 'carre'].includes(brut) ? brut : '';
 }
 
 /** Normalise un libellé pour comparaison (accents/casse/espaces). */
@@ -610,10 +627,23 @@ export function parseVisionChamps(parsed) {
     ? panneauxFourni
     : (triptyqueFinal ? 3 : 1);
 
-  // `prix` de contenu.js = PLANCHER RÉEL de la combinaison (repère 40×50),
-  // jamais la référence publique 335 : l'UI calcule 335/1005 à l'affichage.
+  // Orientation de l'ŒUVRE (et non du fichier mockup, souvent carré) :
+  // demandée au modèle vision, normalisée ici, puis écrite dans la fiche.
+  // Sans valeur valide, le réconciliateur garde ses replis (format puis image).
+  const orientation = normaliserOrientationOffre(parsed.orient ?? parsed.orientation);
+
+  // `prix` de contenu.js = PLANCHER RÉEL de la combinaison, jamais la
+  // référence publique 335 : l'UI calcule la référence à l'affichage.
+  // Le format de plancher dépend de l'orientation (40×50 ou plus petit carré
+  // de la grille) et la finition réelle (tendu/flottant) est toujours incluse.
+  const grilleTarifs = lireTarifs();
   const prix = libellePrixPlancher(
-    prixCombinaisonTarifs(materiauRecommande, montageRecommande, panneaux, FORMAT_PLANCHER)
+    prixPlancherOrientation(grilleTarifs, {
+      orientation,
+      support: materiauRecommande,
+      finition: montageRecommande,
+      panneaux
+    })
   );
 
   return {
@@ -632,7 +662,8 @@ export function parseVisionChamps(parsed) {
     triptyque: triptyqueFinal,
     metaIncertaine,
     couleurs,
-    ambiance: parsed.amb || parsed.ambiance || 'Spirituelle, noble et chaleureuse'
+    ambiance: parsed.amb || parsed.ambiance || 'Spirituelle, noble et chaleureuse',
+    orientation: orientation || null
   };
 }
 
@@ -708,14 +739,15 @@ INSTRUCTIONS D'OBSERVATION VISUELLE STRICTE :
    - "type" : type public de l'œuvre. Réutilise EXACTEMENT "cat" si le sujet correspond ; sinon propose un type court, en minuscules, sans accent (ex: "portrait", "nature-morte"). Les types inédits sont acceptés.
    - "style" : STRICTEMENT l'une de ["contemporain", "traditionnel", "minimaliste", "boheme", "art-deco", "autres"].
    - "env" : STRICTEMENT l'une de ["salon", "chambre", "bureau", "entree", "riad", "cabinet", "ecole-primaire", "autres"].
+   - "orient" : STRICTEMENT "portrait", "paysage" ou "carre". Observe le CADRE DE L'ŒUVRE elle-même (plus large que haute = "paysage" ; plus haute que large = "portrait" ; carrée = "carre"), JAMAIS les dimensions du fichier image (les maquettes sont souvent carrées avec un décor autour) ni le mur/la pièce.
    - "mat" : STRICTEMENT "Toile Canvas" ou "bâche premium".
-   - "mont" : STRICTEMENT "Cadre Américain", "Châssis Bois" ou "Toile Tendue".
+   - "mont" : STRICTEMENT "Cadre Américain", "Châssis Bois" ou "Toile Tendue". N'écris "Cadre Américain" QUE si un cadre extérieur/flottant est réellement visible autour de l'œuvre. Une œuvre tendue sans cadre extérieur visible (bords fins, toile/bâche sur châssis) est "Toile Tendue".
    - "trip" : true UNIQUEMENT si l'image montre TROIS panneaux physiques distincts séparés par des espaces ; false pour un panneau unique ou un diptyque.
    - "fallback" : Un emoji adapté (ex: "📜" pour calligraphie, "🏺" pour riad/poterie, "✨" pour or/zellige, "🕌" pour islamique, "🎨" pour abstrait, "🌴" pour paysages).
 
 5. FORMAT DE RÉPONSE (SCHÉMA COMPACT — budget de sortie STRICT, clés courtes obligatoires) :
 Réponds UNIQUEMENT avec un objet JSON pur, sans bloc markdown, en utilisant EXACTEMENT ces clés courtes :
-{"nom":"Titre poétique et noble en français","desc":"2 phrases maximum, précises (composition, textures, lumière)","cat":"calligraphie","type":"calligraphie","style":"traditionnel","env":"salon","coul":["Beige","Crème","Doré"],"amb":"Spirituelle, noble et chaleureuse","mat":"Toile Canvas","mont":"Cadre Américain","trip":false,"fallback":"📜"}
+{"nom":"Titre poétique et noble en français","desc":"2 phrases maximum, précises (composition, textures, lumière)","cat":"calligraphie","type":"calligraphie","style":"traditionnel","env":"salon","orient":"portrait","coul":["Beige","Crème","Doré"],"amb":"Spirituelle, noble et chaleureuse","mat":"Toile Canvas","mont":"Cadre Américain","trip":false,"fallback":"📜"}
 
 CONTRAINTES DE COMPACITÉ (non négociables — plafond de tokens de sortie) :
 - "desc" : 2 phrases MAXIMUM, pas une de plus.
@@ -1000,6 +1032,7 @@ prix: "${champs.prix}"
 badge: ${champs.badge ? `"${champs.badge}"` : 'null'}
 materiauRecommande: "${champs.materiauRecommande}"
 montageRecommande: "${champs.montageRecommande}"
+orientation: "${normaliserOrientationOffre(champs.orientation)}"
 panneaux: ${panneaux}
 triptyque: ${triptyque}
 metaIncertaine: ${champs.metaIncertaine === true}
@@ -1397,6 +1430,9 @@ export function executeNodeShiftAndInsert(fichePath = FICHE_TXT) {
   const style = data.style || 'traditionnel';
   const env = data.environnement || 'salon';
   const fallback = data.imageFallback || '🎨';
+  // Orientation de l'œuvre lue depuis la fiche IA (le mockup est souvent
+  // carré : se fier à ses dimensions seules produisait un « carre » erroné).
+  const orientationLue = normaliserOrientationOffre(data.orientation);
   // Prix/matiere JAMAIS herites (mission MICRO 26/09) : la fiche peut porter le
   // prix brut Groq (ex. 180 MAD, valeur de l'ancienne tete) — il est IGNORE et
   // recalcule comme plancher tarifs.json depuis la classification (matiere x
@@ -1426,16 +1462,22 @@ export function executeNodeShiftAndInsert(fichePath = FICHE_TXT) {
       statut: 'alerte'
     });
   }
-  // `prix` de contenu.js = PLANCHER RÉEL de la combinaison (repère catalogue
-  // 40×50), jamais la référence publique 335/1005 calculée à l'affichage.
-  const prixPlancher = prixCombinaisonTarifs(mat, montage, panneauxInsert, FORMAT_PLANCHER);
+  // `prix` de contenu.js = PLANCHER RÉEL de la combinaison, jamais la
+  // référence publique 335/670 calculée à l'affichage. Le format de plancher
+  // suit l'orientation (40×50 ou plus petit carré) et inclut la finition.
+  const grilleTarifs = lireTarifs();
+  const formatPlancher = panneauxInsert === 3
+    ? FORMAT_PLANCHER
+    : formatPlancherPourOrientation(grilleTarifs, orientationLue);
+  const prixPlancher = prixCombinaisonTarifs(mat, montage, panneauxInsert, formatPlancher, grilleTarifs);
   const prix = libellePrixPlancher(prixPlancher);
   const badge = data.badge ? `"${data.badge}"` : 'null';
   const couleurs = Array.isArray(data.couleurs) ? data.couleurs : ['Beige', 'Doré', 'Noir'];
   const couleursStr = JSON.stringify(couleurs);
   const ambiance = data.ambiance || 'Chaleureuse et authentique';
 
-  const newBlock = `    {\n      nom: "${nom.replace(/"/g, '\\"')}",\n      description: "${desc.replace(/"/g, '\\"')}",\n      categorie: "${cat}",\n      type: "${type}",\n      style: "${style}",\n      environnement: "${env}",\n      image: "${targetImageRel}",\n      imageFallback: "${fallback}",\n      prix: "${prix}",\n      badge: ${badge},\n      materiauRecommande: "${mat}",\n      montageRecommande: "${montage}",\n      panneaux: ${panneauxInsert},\n      triptyque: ${triptyque},\n      metaIncertaine: ${metaIncertaine},\n      couleurs: ${couleursStr},\n      ambiance: "${ambiance.replace(/"/g, '\\"')}"\n    },`;
+  const ligneOrientation = orientationLue ? `\n      orientation: "${orientationLue}",` : '';
+  const newBlock = `    {\n      nom: "${nom.replace(/"/g, '\\"')}",\n      description: "${desc.replace(/"/g, '\\"')}",\n      categorie: "${cat}",\n      type: "${type}",\n      style: "${style}",\n      environnement: "${env}",\n      image: "${targetImageRel}",\n      imageFallback: "${fallback}",\n      prix: "${prix}",\n      badge: ${badge},\n      materiauRecommande: "${mat}",\n      montageRecommande: "${montage}",${ligneOrientation}\n      panneaux: ${panneauxInsert},\n      triptyque: ${triptyque},\n      metaIncertaine: ${metaIncertaine},\n      couleurs: ${couleursStr},\n      ambiance: "${ambiance.replace(/"/g, '\\"')}"\n    },`;
 
   const match = content.match(/(produits\s*:\s*\[)/);
   if (!match) {
